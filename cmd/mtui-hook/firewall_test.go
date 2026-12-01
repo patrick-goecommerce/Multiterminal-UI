@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -211,5 +212,44 @@ func TestCheckPathFirewall(t *testing.T) {
 	}, hooksDir)
 	if blocked {
 		t.Fatal("expected no block when no worktree context is active")
+	}
+}
+
+// A session isolated in worktree A must still be able to write into a sibling
+// worktree B of the same repo: B lives under <mainRoot>/.claude/worktrees/, so a
+// plain prefix check classified it as "main repo" and blocked every switch
+// between worktrees. The main checkout itself stays protected, and so does a
+// directory under .claude/worktrees that git does not know as a worktree.
+func TestCheckPathFirewall_SiblingWorktreeAllowed(t *testing.T) {
+	repo := initTestRepo(t)
+	wtA := filepath.Join(repo, ".claude", "worktrees", "a")
+	wtB := filepath.Join(repo, ".claude", "worktrees", "b")
+	gitRun(t, repo, "worktree", "add", "-b", "a", wtA)
+	gitRun(t, repo, "worktree", "add", "-b", "b", wtB)
+	stale := filepath.Join(repo, ".claude", "worktrees", "stale")
+	if err := os.MkdirAll(stale, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	hooksDir := t.TempDir()
+	writeWorktreeSidecar(hooksDir, "sess1", wtA, repo)
+
+	edit := func(p string) bool {
+		input, _ := json.Marshal(map[string]string{"file_path": p})
+		blocked, _, _ := checkPathFirewall(claudeEvent{SessionID: "sess1", ToolName: "Edit", ToolInput: input}, hooksDir)
+		return blocked
+	}
+
+	if edit(filepath.Join(wtB, "internal", "app.go")) {
+		t.Error("expected a write into sibling worktree b to be allowed")
+	}
+	if edit(filepath.Join(wtA, "internal", "app.go")) {
+		t.Error("expected a write into the active worktree a to be allowed")
+	}
+	if !edit(filepath.Join(repo, "internal", "app.go")) {
+		t.Error("expected a write into the main checkout to stay blocked")
+	}
+	if !edit(filepath.Join(stale, "app.go")) {
+		t.Error("expected a write into an unregistered directory under .claude/worktrees to stay blocked")
 	}
 }

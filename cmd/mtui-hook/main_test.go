@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -298,5 +299,52 @@ func TestRunAllowsPreToolUseEditInsideWorktree(t *testing.T) {
 	out := captureStdout(t, run)
 	if out != "" {
 		t.Errorf("expected no stdout output for an allowed edit, got %q", out)
+	}
+}
+
+// End to end: EnterWorktree into a, then an Edit in sibling worktree b passes,
+// while an Edit in the main checkout is still denied.
+func TestRunAllowsEditInSiblingWorktreeAfterEnterWorktree(t *testing.T) {
+	appData := t.TempDir()
+	t.Setenv("APPDATA", appData)
+	t.Setenv("MULTITERMINAL_SESSION_ID", "1")
+	t.Setenv("MULTITERMINAL_WORKTREE_PATH", "")
+	t.Setenv("MULTITERMINAL_MAIN_REPO_ROOT", "")
+	t.Setenv("MULTITERMINAL_FORCE_WORKTREE_ROOT", "")
+
+	repo := initTestRepo(t)
+	wtA := filepath.Join(repo, ".claude", "worktrees", "a")
+	wtB := filepath.Join(repo, ".claude", "worktrees", "b")
+	gitRun(t, repo, "worktree", "add", "-b", "a", wtA)
+	gitRun(t, repo, "worktree", "add", "-b", "b", wtB)
+
+	feed := func(event string, payload map[string]any) string {
+		os.Args = []string{"mtui-hook", event}
+		stdin, _ := json.Marshal(payload)
+		r, w, _ := os.Pipe()
+		w.Write(stdin)
+		w.Close()
+		old := os.Stdin
+		os.Stdin = r
+		defer func() { os.Stdin = old }()
+		return captureStdout(t, run)
+	}
+
+	feed("PostToolUse", map[string]any{
+		"session_id": "sess-sib", "tool_name": "EnterWorktree",
+		"tool_response": map[string]any{"worktreePath": wtA, "worktreeBranch": "a"},
+	})
+	edit := func(p string) string {
+		return feed("PreToolUse", map[string]any{
+			"session_id": "sess-sib", "tool_name": "Edit",
+			"tool_input": map[string]any{"file_path": p},
+		})
+	}
+
+	if out := edit(filepath.Join(wtB, "file.go")); out != "" {
+		t.Errorf("expected no deny for an edit in sibling worktree b, got %q", out)
+	}
+	if out := edit(filepath.Join(repo, "file.go")); !strings.Contains(out, `"deny"`) {
+		t.Errorf("expected a deny for an edit in the main checkout, got %q", out)
 	}
 }
