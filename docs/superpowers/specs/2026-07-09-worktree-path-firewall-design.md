@@ -53,8 +53,11 @@ Beide Quellen laufen in **derselben** Prüf-Logik zusammen: Die Sidecar-Datei ha
 3. Erwarteten Worktree-Kontext ermitteln (4.1). Kein Kontext aktiv → keine Prüfung, Tool läuft normal weiter (Standardverhalten für Panes ohne Worktree-Bezug bleibt exakt wie heute).
 4. Ist ein Kontext aktiv: Pfad-Präfix-Vergleich (`filepath.Clean` + case-insensitive auf Windows).
    - Pfad liegt unter `worktreePath` → erlaubt.
-   - Pfad liegt unter `mainRepoRoot`, aber NICHT unter `worktreePath` → **blockieren**.
+   - Pfad liegt unter einem anderen Worktree desselben Repos (jeder Eintrag von `git worktree list` außer dem Haupt-Checkout) → erlaubt.
+   - Pfad liegt unter `mainRepoRoot`, aber weder unter `worktreePath` noch unter einem anderen Worktree → **blockieren**.
    - Pfad liegt unter keinem von beiden (z. B. Scratchpad-Verzeichnis, ein anderes Projekt) → erlaubt (das ist nicht der gefährliche Fall, den dieses Design abdeckt).
+
+   **Korrektur (2026-12-01):** Bis dahin fehlte die Ausnahme für Geschwister-Worktrees. Weil sie unter `<mainRepoRoot>/.claude/worktrees/` liegen, galt jeder andere Worktree als „Hauptrepo“: Eine Session in Worktree A konnte in Worktree B nicht schreiben, ohne vorher erneut `EnterWorktree` aufzurufen, und parallele Worktree-Arbeit lief dauernd in „Pfad liegt im Hauptrepo“. Ziel (Abschnitt 2) ist der Haupt-Checkout, nicht jeder Pfad darunter. Die Prüfung ruft `git worktree list --porcelain` nur auf dem Weg, der sonst blockieren würde — gewöhnliche Schreibzugriffe kosten keinen git-Aufruf. Scheitert git, bleibt es beim Blockieren. Ein Verzeichnis unter `.claude/worktrees/`, das git nicht als Worktree kennt, bleibt blockiert.
 5. Blockieren = **Exit-Code 0 + JSON auf stdout** (verifiziert über den `claude-code-guide`-Agenten gegen die aktuelle Hooks-Referenz — nicht Exit-Code 2/stderr, wie in einer früheren Fassung dieser Spec angenommen):
    ```json
    {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Pfad liegt im Hauptrepo (<mainRepoRoot>), nicht im aktiven Worktree (<worktreePath>). Bitte den Pfad korrigieren."}}
@@ -92,6 +95,7 @@ Jeder Block wird zusätzlich als normale `hookLine`-JSONL-Zeile geschrieben (neu
 
 - **`cmd/mtui-hook` Unit-Tests** (reine Pfad-Klassifizierung, kein echter Claude-Prozess nötig): Pfad innerhalb Worktree → erlaubt; Pfad innerhalb mainRepoRoot außerhalb Worktree → blockiert (stdout enthält `hookSpecificOutput.permissionDecision: deny`); Pfad außerhalb beider → erlaubt; kein aktiver Kontext (keine Env-Var, keine Sidecar-Datei) → erlaubt (Regressionstest: bestehende Panes ohne Worktree-Bezug dürfen sich nicht ändern); `Read`-Tool wird nie geprüft, auch nicht mit einem Hauptrepo-Pfad.
 - **Sidecar-Lebenszyklus:** `EnterWorktree` schreibt Sidecar-Datei mit korrektem Inhalt → `ExitWorktree` löscht sie wieder → nach dem Löschen ist wieder alles erlaubt.
+- **Geschwister-Worktree (seit 2026-12-01):** echtes Repo mit Worktrees a und b, Kontext a: Schreiben in b → erlaubt; im Haupt-Checkout und in einem nicht registrierten Verzeichnis unter `.claude/worktrees/` → blockiert (`TestCheckPathFirewall_SiblingWorktreeAllowed`); derselbe Fall durch `run()` nach echtem `EnterWorktree`-Event (`TestRunAllowsEditInSiblingWorktreeAfterEnterWorktree`).
 - **Sidecar-Vorrang:** Ist sowohl die (aktuelle) Sidecar-Datei als auch die Env-Var vorhanden, gewinnt die Sidecar-Datei.
 - **`app_hooks_installer_test.go`:** bestehende Idempotenz-Tests müssen weiter grün bleiben (keine Änderung an der Hook-Registrierung selbst nötig, nur an der Payload-Verarbeitung).
 - **E2E (`needs-e2e-testing`):** mit echtem `claude`-Prozess in einer MTUI-Pane: (1) `EnterWorktree` aufrufen, dann bewusst versuchen, eine Datei im Hauptrepo-Pfad zu editieren → Block + Desktop-Benachrichtigung erscheint. (2) Im selben Zustand eine Datei im Worktree editieren → funktioniert normal. (3) Im selben Zustand eine Datei im Hauptrepo lesen (`Read`) → funktioniert normal, kein Block. (4) `ExitWorktree` aufrufen → anschließend ist Editieren im Hauptrepo wieder uneingeschränkt möglich.

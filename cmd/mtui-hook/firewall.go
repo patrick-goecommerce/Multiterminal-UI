@@ -74,11 +74,40 @@ func isUnderDir(path, dir string) bool {
 	return p == d || strings.HasPrefix(p, d+string(filepath.Separator))
 }
 
-// gitMainRepoRoot shells out to `git worktree list --porcelain` from dir and
-// returns the first entry's path — git guarantees the main worktree is
-// always listed first. Mirrors internal/backend.mainRepoRoot, duplicated
-// here (not imported, see Global Constraints).
+// gitMainRepoRoot returns the first entry of `git worktree list` — git
+// guarantees the main worktree is always listed first. Mirrors
+// internal/backend.mainRepoRoot, duplicated here (not imported, see Global
+// Constraints).
 func gitMainRepoRoot(dir string) (string, error) {
+	paths, err := gitWorktreePaths(dir)
+	if err != nil {
+		return "", err
+	}
+	return paths[0], nil
+}
+
+// isInLinkedWorktree reports whether path lies inside a linked worktree of the
+// repo at mainRoot — any entry of `git worktree list` except the main checkout.
+// Linked worktrees usually live under <mainRoot>/.claude/worktrees/, so a plain
+// prefix check against mainRoot would count a sibling worktree as "main repo".
+// Only called on the would-block path, so the git spawn costs nothing for
+// ordinary writes. On a git failure it answers false: the write stays blocked.
+func isInLinkedWorktree(path, mainRoot string) bool {
+	paths, err := gitWorktreePaths(mainRoot)
+	if err != nil {
+		return false
+	}
+	for _, wt := range paths[1:] {
+		if isUnderDir(path, wt) {
+			return true
+		}
+	}
+	return false
+}
+
+// gitWorktreePaths shells out to `git worktree list --porcelain` from dir and
+// returns every worktree path, the main checkout first.
+func gitWorktreePaths(dir string) ([]string, error) {
 	cmd := exec.Command("git", "--no-optional-locks", "-c", "core.fsmonitor=false", "worktree", "list", "--porcelain")
 	cmd.Dir = dir
 	// Same suppression env as internal/backend.gitCmd (duplicated, not imported —
@@ -91,15 +120,19 @@ func gitMainRepoRoot(dir string) (string, error) {
 	hideConsole(cmd)
 	out, err := cmd.Output()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	var paths []string
 	for _, line := range strings.Split(string(out), "\n") {
 		line = strings.TrimSpace(line) // porcelain lines can carry a trailing \r
 		if strings.HasPrefix(line, "worktree ") {
-			return filepath.FromSlash(strings.TrimPrefix(line, "worktree ")), nil
+			paths = append(paths, filepath.FromSlash(strings.TrimPrefix(line, "worktree ")))
 		}
 	}
-	return "", errors.New("no worktree entries found")
+	if len(paths) == 0 {
+		return nil, errors.New("no worktree entries found")
+	}
+	return paths, nil
 }
 
 // toolInputPath holds the path fields present in Edit/Write/NotebookEdit
@@ -179,7 +212,7 @@ func checkPathFirewall(ev claudeEvent, hooksDir string) (blocked bool, path stri
 	if isUnderDir(path, worktreePath) {
 		return false, path, ""
 	}
-	if isUnderDir(path, mainRoot) {
+	if isUnderDir(path, mainRoot) && !isInLinkedWorktree(path, mainRoot) {
 		return true, path, "Pfad liegt im Hauptrepo (" + mainRoot + "), nicht im aktiven Worktree (" + worktreePath + "). Bitte den Pfad korrigieren."
 	}
 	return false, path, ""
