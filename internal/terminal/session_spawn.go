@@ -210,11 +210,16 @@ func (s *Session) noteOutput(gen int) bool {
 // "Prozess beendet" overlay over a pane that is only sleeping.
 func (s *Session) waitLoop(cmd *gopty.Cmd, gen int, done chan struct{}) {
 	err := cmd.Wait()
+	var job *procs.Job
 	s.mu.Lock()
 	if s.cmd == cmd {
 		s.cmdExited = true
 	}
 	if s.sus.gen == gen && s.Status == StatusRunning {
+		// The root ended by itself, so nobody is left to close the job. Without
+		// this, the dev servers and MCP servers it started lived on until the
+		// pane was closed. A restart or resume opens a new job.
+		job, s.job = s.job, nil
 		if err != nil {
 			if cmd.ProcessState != nil {
 				s.ExitCode = cmd.ProcessState.ExitCode()
@@ -227,5 +232,8 @@ func (s *Session) waitLoop(cmd *gopty.Cmd, gen int, done chan struct{}) {
 		s.Status = StatusExited
 	}
 	s.mu.Unlock()
+	// Outside the lock: it enumerates windows and kills processes. Before
+	// close(done), so a Close or Resume waiting on it sees the old tree gone.
+	job.Release()
 	close(done)
 }
