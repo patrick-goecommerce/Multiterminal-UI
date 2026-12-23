@@ -5,6 +5,7 @@
   import * as App from '../../wailsjs/go/backend/App';
   import { workspace } from '../stores/workspace';
   import { isMainWindow } from '../lib/window';
+  import { noUsableGpu } from '../lib/gpu';
   import type { backend } from '../../wailsjs/go/models';
   import type { SessionRef } from '../lib/sessionRef';
 
@@ -189,7 +190,7 @@
   }
 </script>
 
-<div class="dashboard">
+<div class="dashboard" class:calm={noUsableGpu()}>
   <!-- Header: like SlayZone "project: api-v2 — 14 tasks" -->
   <header class="dash-header">
     <div class="dash-left">
@@ -725,6 +726,9 @@
   .dot-active    { background: var(--accent); animation: slow-pulse 2s ease-in-out infinite; }
   .dot-done      { background: #22c55e; }
   .dot-idle      { background: var(--fg-muted); opacity: 0.3; }
+
+  /* No GPU: the colours alone tell the states apart. */
+  .calm .dot, .calm .lane-dot { animation: none; }
 
   @keyframes pulse {
     0%, 100% { opacity: 1; transform: scale(1); }

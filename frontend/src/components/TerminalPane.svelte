@@ -17,6 +17,7 @@
   import { EventsOn } from '../../wailsjs/runtime/runtime';
   import { openExternal } from '../lib/external-links';
   import { isUrl, LOCALHOST_REGEX } from '../lib/links';
+  import { noUsableGpu } from '../lib/gpu';
   import QueuePanel from './QueuePanel.svelte';
   import PaneTitlebar from './PaneTitlebar.svelte';
   import TerminalSearch from './TerminalSearch.svelte';
@@ -28,6 +29,7 @@
   export let tabDir: string = '';
 
   const dispatch = createEventDispatcher();
+  const calm = noUsableGpu(); // still marks instead of pulses
 
   let containerEl: HTMLDivElement;
   let termInstance: ReturnType<typeof createTerminal> | null = null;
@@ -661,6 +663,7 @@
   class:focused={pane.focused}
   class:activity-done={pane.activity === 'done'}
   class:activity-waiting={pane.activity === 'waitingPermission' || pane.activity === 'waitingAnswer'}
+  class:calm
   class:drop-target={dropHighlight}
   on:mousedown={handlePaneMouseDown}
   on:dragover={handleDragOver}
@@ -744,6 +747,14 @@
     border-top-color: var(--status-waiting);
     box-shadow: 0 0 16px -4px var(--status-waiting);
     animation: waiting-pulse 1.6s ease-in-out infinite;
+  }
+
+  /* No GPU: one waiting pane pulsing costs about a CPU core. The still mark is
+     a ring in the waiting colour around the pane; the border keeps showing
+     which pane has the focus. */
+  .terminal-pane.activity-waiting.calm {
+    box-shadow: 0 0 0 1px var(--status-waiting), 0 0 22px -2px var(--status-waiting);
+    animation: none;
   }
 
   @keyframes waiting-pulse {
