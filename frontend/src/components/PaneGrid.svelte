@@ -380,7 +380,11 @@
     <!-- In grid mode both wrappers are display:contents, so the grid sees the
          pane itself exactly as before. In focus mode they position it. -->
     {@const slot = focus ? slotOf(pane.id, order, geo, floating, maximizedPane, areaW, areaH) : null}
-    <div class="slot slot-{slot?.kind ?? 'grid'}" style={slot ? slotStyle(slot) : ''}>
+    <div
+      class="slot slot-{slot?.kind ?? 'grid'}"
+      class:offscreen={slot?.kind === 'hidden' || (!active && slot?.kind !== 'float')}
+      style={slot ? slotStyle(slot) : ''}
+    >
     {#if slot?.kind === 'float'}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
@@ -500,6 +504,10 @@
 
   /* Grid mode: the wrappers do not exist for layout purposes. */
   .slot, .slot-inner { display: contents; }
+  /* A hidden tab layer is only visibility:hidden, so its pulses and spinners
+     kept running: 40 to 50 style recalculations a second for a waiting pane
+     nobody can see. Paused, they pick up where they were when shown again. */
+  .slot.offscreen :global(*) { animation-play-state: paused !important; }
 
   .pane-grid.focus .slot {
     display: block;
