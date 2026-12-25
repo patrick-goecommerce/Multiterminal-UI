@@ -11,60 +11,10 @@ permissions:
 jobs:
   build-windows:
     if: ${{ !contains(github.ref_name, '-alpha') }}
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26"
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
-
-      - name: Stamp version into PE metadata
-        shell: bash
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          sed -i "s/\"productVersion\": \".*\"/\"productVersion\": \"$VERSION\"/" wails.json
-
-      - name: Build Windows amd64
-        shell: bash
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          wails build -ldflags "-X github.com/patrick-goecommerce/Multiterminal-UI/internal/backend.Version=$VERSION"
-
-      - name: Extract version from tag
-        id: version
-        shell: bash
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Build installer
-        run: iscc /DMyAppVersion=${{ steps.version.outputs.version }} installer.iss
-
-      - name: Stage release artifacts
-        shell: bash
-        run: |
-          mv build/bin/mtui-portable.exe "mtui-portable-${{ steps.version.outputs.version }}.exe"
-          mv installer-output/mtui-setup-${{ steps.version.outputs.version }}.exe .
-
-      - name: Compute SHA256 checksums
-        shell: bash
-        run: |
-          sha256sum "mtui-portable-${{ steps.version.outputs.version }}.exe" > "mtui-portable-${{ steps.version.outputs.version }}.exe.sha256"
-          sha256sum "mtui-setup-${{ steps.version.outputs.version }}.exe" > "mtui-setup-${{ steps.version.outputs.version }}.exe.sha256"
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mtui-windows
-          path: |
-            mtui-portable-*.exe
-            mtui-setup-*.exe
-            *.sha256
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      version: ${{ github.ref_name }}
+      upload: true
 
   release:
     needs: [build-windows]
@@ -78,8 +28,7 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: false
           generate_release_notes: true
-          files: |
-            artifacts/mtui-portable-*.exe
-            artifacts/mtui-setup-*.exe
-            artifacts/*.sha256
+          fail_on_unmatched_files: true
+          files: artifacts/*
