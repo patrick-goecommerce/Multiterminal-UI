@@ -50,7 +50,10 @@ type updateRelease struct {
 	Assets     []updateAsset `json:"assets"`
 }
 
-const releasesListURL = "https://api.github.com/repos/patrick-goecommerce/Multiterminal-UI/releases?per_page=10"
+// releasesListURL asks for the largest page GitHub serves: alphas are frequent,
+// and a short page would push the latest stable release out of the list.
+// It is a variable so tests can point it at a local server.
+var releasesListURL = "https://api.github.com/repos/patrick-goecommerce/Multiterminal-UI/releases?per_page=100"
 
 // GetAppVersion returns the current application version string.
 func (a *AppService) GetAppVersion() string {
@@ -69,12 +72,7 @@ func (a *AppService) CheckForUpdates() UpdateInfo {
 		return info
 	}
 
-	channel := a.cfg.UpdateChannel
-	if channel == "" {
-		channel = "alpha"
-	}
-
-	release, err := resolveLatestRelease(channel)
+	release, err := resolveLatestRelease(a.cfg.UpdateChannel)
 	if err != nil {
 		return info
 	}
@@ -91,9 +89,8 @@ func (a *AppService) CheckForUpdates() UpdateInfo {
 	return info
 }
 
-// resolveLatestRelease lists recent GitHub releases and returns the first one
-// matching the requested channel ("stable" = non-prerelease, "alpha" =
-// prerelease), mirroring the release.yml / release-alpha.yml split.
+// resolveLatestRelease lists the GitHub releases and returns the latest one
+// for the requested channel (see latestForChannel).
 func resolveLatestRelease(channel string) (*updateRelease, error) {
 	client := &http.Client{Timeout: 8 * time.Second}
 	resp, err := client.Get(releasesListURL)
@@ -108,18 +105,39 @@ func resolveLatestRelease(channel string) (*updateRelease, error) {
 
 	var releases []updateRelease
 	// Cap the response size we're willing to decode; the real payload is a
-	// few KB, this just guards against a misbehaving/compromised endpoint.
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&releases); err != nil {
+	// about 11 KB per release (so ~1 MB for a full page), this just guards
+	// against a misbehaving/compromised endpoint.
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&releases); err != nil {
 		return nil, err
 	}
 
-	wantPrerelease := channel == "alpha"
-	for i := range releases {
-		if releases[i].Prerelease == wantPrerelease {
-			return &releases[i], nil
-		}
+	if latest := latestForChannel(releases, channel); latest != nil {
+		return latest, nil
 	}
 	return nil, fmt.Errorf("no release found for channel %q", channel)
+}
+
+// latestForChannel returns the release with the highest version on a channel,
+// or nil. "alpha" covers prereleases and stable releases, so an alpha user
+// moves on to the stable release once it is out. Everything else, including an
+// empty or unknown channel, means "stable" and skips prereleases. The version
+// decides, not the position: a hotfix for an old line is published later but is
+// not the latest version. Tags that are not a version are skipped.
+func latestForChannel(releases []updateRelease, channel string) *updateRelease {
+	var latest *updateRelease
+	for i := range releases {
+		r := &releases[i]
+		if r.Prerelease && channel != "alpha" {
+			continue
+		}
+		if parseSemver(normalizeVersion(r.TagName)) == nil {
+			continue
+		}
+		if latest == nil || isNewerVersion(latest.TagName, r.TagName) {
+			latest = r
+		}
+	}
+	return latest
 }
 
 // isPortableBuild reports whether the running exe is the portable variant

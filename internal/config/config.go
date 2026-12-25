@@ -85,8 +85,8 @@ type Config struct {
 	// Layout is the pane arrangement, opt-in focus mode (see layout.go).
 	Layout LayoutSettings `yaml:"layout" json:"layout"`
 	// UpdateChannel selects which GitHub release track CheckForUpdates/ApplyUpdate
-	// pull from: "stable" (release.yml, non-prerelease) or "alpha" (release-alpha.yml,
-	// prerelease). Defaults to "stable" regardless of the running build variant.
+	// pull from: "stable" (stable releases only) or "alpha" (the highest version of
+	// both, prereleases included). Defaults to "stable" regardless of the running build.
 	UpdateChannel string `yaml:"update_channel" json:"update_channel"`
 	// AutoUpdateCheckMinutes: 0 (default) disables background update checks
 	// entirely (fully opt-in, no automatic network calls). >0 enables a
@@ -368,12 +368,7 @@ func DefaultConfig() Config {
 			Enabled:        boolPtr(false),
 			TimeoutMinutes: DefaultIdleSuspendMinutes,
 		},
-		// UpdateChannel defaults to "alpha": every published release is
-		// currently a prerelease (v2.0.0-alpha.N) — there is no "stable"
-		// GitHub release for this repo yet, and won't be until Wails v3 is
-		// stable. Defaulting to "stable" would mean CheckForUpdates finds
-		// nothing and reports "already current", which is misleading.
-		UpdateChannel:          "alpha",
+		UpdateChannel:          "stable",
 		AutoUpdateCheckMinutes: 0,
 		TerminalScrollback:     DefaultTerminalScrollback,
 		Layout:                 defaultLayout(),
@@ -653,11 +648,11 @@ func Load() Config {
 		cfg.IdleSuspend.TimeoutMinutes = MinIdleSuspendMinutes
 	}
 
-	// Validate update_channel — falls back to "alpha" (see DefaultConfig),
-	// not "stable", since there is currently no stable release to find.
+	// Validate update_channel: empty or unknown means "stable", which is also
+	// what the settings dialog shows for an empty value.
 	validUpdateChannels := map[string]bool{"stable": true, "alpha": true}
 	if !validUpdateChannels[cfg.UpdateChannel] {
-		cfg.UpdateChannel = "alpha"
+		cfg.UpdateChannel = "stable"
 	}
 	if cfg.AutoUpdateCheckMinutes < 0 {
 		cfg.AutoUpdateCheckMinutes = 0

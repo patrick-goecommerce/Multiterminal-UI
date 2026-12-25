@@ -26,14 +26,14 @@ import (
 // (Authenticode signing or GPG-signed checksums with an embedded public key)
 // is deferred for v1.
 func (a *AppService) ApplyUpdate() error {
-	channel := a.cfg.UpdateChannel
-	if channel == "" {
-		channel = "alpha"
-	}
-
-	release, err := resolveLatestRelease(channel)
+	release, err := resolveLatestRelease(a.cfg.UpdateChannel)
 	if err != nil {
 		return fmt.Errorf("release lookup failed: %w", err)
+	}
+	// The channel can change between the check and the click. An alpha user who
+	// switches to "stable" would otherwise be "updated" to the old v1 release.
+	if !isNewerVersion(Version, release.TagName) {
+		return fmt.Errorf("%s is not newer than the running version %s", release.TagName, Version)
 	}
 
 	portable := isPortableBuild()
