@@ -362,10 +362,10 @@ func DefaultConfig() Config {
 			Enabled: boolPtr(true),
 			Port:    0, // 0 = OS-assigned ephemeral port, published per user
 		},
-		// Off by default — it kills process trees, which is not something to
-		// enable on a user's behalf.
+		// On by default: a finished pane holds its whole process tree (see
+		// IdleSuspendSettings); only an explicit "false" keeps it alive.
 		IdleSuspend: IdleSuspendSettings{
-			Enabled:        boolPtr(false),
+			Enabled:        boolPtr(true),
 			TimeoutMinutes: DefaultIdleSuspendMinutes,
 		},
 		// UpdateChannel defaults to "alpha": every published release is
@@ -645,6 +645,10 @@ func Load() Config {
 		cfg.MCPServer.Port = 0
 	}
 
+	// An explicit "enabled: null" clears the default; it means "unset", not off.
+	if cfg.IdleSuspend.Enabled == nil {
+		cfg.IdleSuspend.Enabled = boolPtr(true)
+	}
 	// A timeout below the floor would suspend panes faster than a user moves
 	// between them; 0 means "unset" and gets the default rather than the floor.
 	if cfg.IdleSuspend.TimeoutMinutes <= 0 {

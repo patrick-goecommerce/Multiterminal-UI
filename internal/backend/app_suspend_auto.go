@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/patrick-goecommerce/Multiterminal-UI/internal/config"
 	"github.com/patrick-goecommerce/Multiterminal-UI/internal/hub"
 )
 
@@ -14,12 +15,17 @@ import (
 const suspendCheckInterval = 30 * time.Second
 
 // idleSuspendTimeout returns the configured timeout, already clamped by config
-// validation, or 0 when the feature is off.
+// validation, or 0 when the user turned the feature off. Unset values count as
+// their defaults: a saved config reaches a.cfg without passing config.Load.
 func (a *AppService) idleSuspendTimeout() time.Duration {
-	if a.cfg.IdleSuspend.Enabled == nil || !*a.cfg.IdleSuspend.Enabled {
+	s := a.cfg.IdleSuspend
+	if s.Enabled != nil && !*s.Enabled {
 		return 0
 	}
-	return time.Duration(a.cfg.IdleSuspend.TimeoutMinutes) * time.Minute
+	if s.TimeoutMinutes <= 0 {
+		return config.DefaultIdleSuspendMinutes * time.Minute
+	}
+	return time.Duration(s.TimeoutMinutes) * time.Minute
 }
 
 // suspendBlocker names the reason a pane may not be suspended, or "" when it

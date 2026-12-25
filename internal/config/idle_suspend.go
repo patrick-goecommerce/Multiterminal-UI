@@ -10,8 +10,8 @@ package config
 // tree and reopens the same conversation with --resume when the pane is touched
 // again, so the scrollback and the pane's place in the grid stay put.
 //
-// Off by default: it kills processes, and that is not something to switch on
-// behind a user's back.
+// On unless the user turned it off: nil means "never chosen" and counts as on,
+// an explicit false is kept.
 type IdleSuspendSettings struct {
 	Enabled *bool `yaml:"enabled" json:"enabled"`
 	// TimeoutMinutes is how long a pane must sit in a confirmed "done" state
