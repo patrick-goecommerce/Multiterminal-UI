@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // newSnapshotRepo makes a repo whose path contains a space, with one commit
@@ -147,6 +148,35 @@ func TestNumStatBetweenSnapshots(t *testing.T) {
 	want := []FileStat{{Path: "a.txt", Added: 2, Deleted: 1}, {Path: "c.txt", Added: 3}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v want %+v", got, want)
+	}
+}
+
+// An edit that keeps the file size and falls into the same second as the last
+// index write leaves the cached stat data unchanged. Git only notices it by
+// comparing the entry with the index file's own mtime, so the copy has to carry
+// that mtime over.
+func TestSnapshotSeesASameSizeEditInTheSameSecond(t *testing.T) {
+	dir := newSnapshotRepo(t)
+	file, index := filepath.Join(dir, "a.txt"), filepath.Join(dir, ".git", "index")
+	second := time.Now().Add(-time.Hour).Truncate(time.Second)
+	setTime := func(path string) {
+		t.Helper()
+		if err := os.Chtimes(path, second, second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setTime(file)
+	runGit(t, dir, "add", "-A") // caches the stat data of a.txt
+	setTime(index)
+	writeFile(t, dir, "a.txt", "one\nTWO\n")
+	setTime(file)
+
+	tree, err := SnapshotTree(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := runGit(t, dir, "show", tree+":a.txt"); got != "one\nTWO\n" {
+		t.Errorf("snapshot holds the old content: %q", got)
 	}
 }
 
