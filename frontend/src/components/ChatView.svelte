@@ -45,7 +45,8 @@
   async function handleNewConversation() {
     if (!dir) return;
     try {
-      const conv = await App.CreateConversation(newProvider, newModel, dir, 'plan', '');
+      // No pane behind this chat, so it takes the configured default profile.
+      const conv = await App.CreateConversation(newProvider, newModel, dir, 'plan', '', $config.default_mcp_profile || '');
       chat.addConversation(conv);
       showNewConv = false;
     } catch (err) {

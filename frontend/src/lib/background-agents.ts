@@ -1,5 +1,8 @@
+import { get } from 'svelte/store';
 import { tabStore } from '../stores/tabs';
-import { buildClaudeArgv, encodeForPty } from './claude';
+import { config } from '../stores/config';
+import { buildClaudeArgv, encodeForPty, CLAUDE_MODES } from './claude';
+import { resolveMCPConfigPath } from './mcp';
 import * as App from '../../wailsjs/go/backend/App';
 import type { SessionRef } from './sessionRef';
 
@@ -43,6 +46,16 @@ function findBgPane(tabId: string, type: 'review' | 'test'): SessionRef | null {
   return null;
 }
 
+/**
+ * The MCP profile a review runs with: that of the focused claude pane (the one
+ * whose commit this most likely is), else the configured default.
+ */
+function reviewMCPProfile(tabId: string): string {
+  const tab = tabStore.getState().tabs.find(t => t.id === tabId);
+  const source = tab?.panes.find(p => p.focused && !p.background && CLAUDE_MODES.has(p.mode));
+  return source?.mcpProfile || get(config).default_mcp_profile || '';
+}
+
 async function ensureReviewPane(
   tabId: string,
   dir: string,
@@ -54,13 +67,18 @@ async function ensureReviewPane(
 
   const tool = (cfg.review_tool || 'claude') as import('../stores/tabs').PaneMode;
   const model = cfg.review_model || '';
-  const argv = buildClaudeArgv(tool, model, cliPaths.claude, cliPaths.codex, cliPaths.gemini);
+  // MCP profiles are claude-only.
+  const mcpProfile = CLAUDE_MODES.has(tool) ? reviewMCPProfile(tabId) : '';
+  const argv = buildClaudeArgv(tool, model, cliPaths.claude, cliPaths.codex, cliPaths.gemini, {
+    mcpProfile,
+    mcpConfigPath: await resolveMCPConfigPath(dir, mcpProfile),
+  });
   const toolLabel = tool.charAt(0).toUpperCase() + tool.slice(1);
   try {
     const sessionId = await App.CreateSession(argv, dir, 24, 80, tool);
     if (sessionId) {
       tabStore.addPane(tabId, sessionId, `Review ${toolLabel} (BG)`, tool, model,
-        null, '', '', '', '', '', true);
+        null, '', '', '', '', '', true, 'terminal', '', '', mcpProfile);
       bgReviewPanes.set(dir, sessionId);
       return sessionId;
     }

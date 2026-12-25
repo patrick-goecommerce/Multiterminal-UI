@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"github.com/patrick-goecommerce/Multiterminal-UI/internal/procs"
 )
@@ -14,6 +15,17 @@ import (
 // otherwise runs it directly.
 func wrapClaudeCmd(path string, args []string) *exec.Cmd {
 	return wrapClaudeCmdContext(context.Background(), path, args)
+}
+
+// wrapChatCmd is wrapClaudeCmd for the chat argv. cmd.exe strips the outer
+// quotes of everything after /c once more than one token is quoted, so a claude
+// path and an --mcp-config path that both contain spaces would not start.
+// Behind "call" the line does not begin with a quote and stays intact.
+func wrapChatCmd(path string, args []string) *exec.Cmd {
+	if runtime.GOOS == "windows" && strings.Contains(path, " ") && strings.Contains(strings.Join(args, ""), " ") {
+		return wrapClaudeCmd("call", append([]string{path}, args...))
+	}
+	return wrapClaudeCmd(path, args)
 }
 
 // wrapClaudeCmdContext is wrapClaudeCmd bound to a context, so the caller can

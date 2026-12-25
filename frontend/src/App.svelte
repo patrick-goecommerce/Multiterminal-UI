@@ -713,7 +713,7 @@
     if (display === 'chat') {
       const provider = type.startsWith('codex') ? 'codex' : type.startsWith('gemini') ? 'gemini' : 'claude';
       try {
-        const conv = await App.CreateConversation(provider, model || '', tab.dir || '', permissionMode, '');
+        const conv = await App.CreateConversation(provider, model || '', tab.dir || '', permissionMode, '', mcpProfile);
         const name = getClaudeName(type, model);
         // Chat panes have no argv, but the profile rides along so toggling the
         // pane back to terminal keeps the user's MCP choice.
@@ -1010,8 +1010,11 @@
       tabStore.closePane(tab.id, pane.id);
       const provider = mode.startsWith('codex') ? 'codex' : mode.startsWith('gemini') ? 'gemini' : 'claude';
       try {
-        const conv = await App.CreateConversation(provider, model || '', tab.dir || '', modeToPermissionMode(mode), '');
-        placePane(tab.id, tabStore.addPane(tab.id, NO_SESSION, name, mode, model || '', null, '', '', '', '', '', false, 'chat', conv.id, resumeId), slot);
+        // The chat keeps the terminal pane's MCP profile, and so does the pane
+        // for the way back.
+        const mcpProfile = pane.mcpProfile || '';
+        const conv = await App.CreateConversation(provider, model || '', tab.dir || '', modeToPermissionMode(mode), '', mcpProfile);
+        placePane(tab.id, tabStore.addPane(tab.id, NO_SESSION, name, mode, model || '', null, '', '', '', '', '', false, 'chat', conv.id, resumeId, mcpProfile), slot);
       } catch (err) { console.error('[toggleDisplay→chat] failed:', err); }
     }
   }

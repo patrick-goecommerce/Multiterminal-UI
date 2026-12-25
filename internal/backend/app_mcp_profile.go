@@ -171,6 +171,34 @@ func (a *AppService) ResolveMCPProfile(dir, name string) (string, error) {
 	return writeMCPProfileFile(name, profile.Servers, mcpRegistry(dir))
 }
 
+// mcpProfileArgs returns the claude flags for a profile, for the processes the
+// backend starts itself. It mirrors mcpArgs in frontend/src/lib/claude.ts: a
+// named profile that cannot be resolved loads no servers rather than all.
+func (a *AppService) mcpProfileArgs(dir, name string) []string {
+	name = strings.TrimSpace(name)
+	if name == config.MCPProfileGlobal {
+		return nil
+	}
+	path, err := a.ResolveMCPProfile(dir, name)
+	if err != nil {
+		log.Printf("[mcp-profile] %v — starting without MCP servers", err)
+	}
+	if path == "" {
+		return []string{"--strict-mcp-config"}
+	}
+	return []string{"--strict-mcp-config", "--mcp-config", path}
+}
+
+// chatMCPProfile is the profile a conversation's claude runs with: the one its
+// pane chose, else the configured default (a conversation saved before the
+// profile was recorded).
+func (a *AppService) chatMCPProfile(conv Conversation) string {
+	if conv.MCPProfile != nil {
+		return *conv.MCPProfile
+	}
+	return a.cfg.DefaultMCPProfile
+}
+
 // writeMCPProfileFile materialises the named subset of registry into a
 // generated .mcp.json and returns its path. Servers the user listed but that
 // are not registered anywhere are skipped (logged, not fatal): the pane then
