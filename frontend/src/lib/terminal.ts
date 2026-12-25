@@ -4,6 +4,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { createWebLinksAddon, registerFileLinkProvider, type LinkHandler } from './links';
 import { registerOsc52Handler } from './clipboard';
+import { openExternal } from './external-links';
 
 /** Curated list of monospace fonts. Order = priority for fallback chain. */
 export const MONOSPACE_FONTS = [
@@ -219,6 +220,9 @@ export function createTerminal(
     fontSize: fontSize || 10,
     scrollback: scrollback || DEFAULT_SCROLLBACK,
     theme: terminalThemes[theme] || terminalThemes.dark,
+    // OSC 8 hyperlinks bypass the WebLinksAddon. Without this option xterm
+    // confirms and calls window.open(), which WebView2 turns into a bare popup.
+    linkHandler: { activate: (_event, uri) => openExternal(uri) },
   });
 
   const fitAddon = new FitAddon();
