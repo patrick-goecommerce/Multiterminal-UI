@@ -106,6 +106,32 @@ describe('PaneGrid in focus mode', () => {
     expect(container.querySelector('.float-bar svg.status-glyph')?.getAttribute('aria-label')).toBe('braucht Freigabe');
   });
 
+  // Offscreen slots have their animations paused. The floating pane sits in a
+  // hidden tab layer too, but it is on screen and must keep moving.
+  it('marks what nobody can see as offscreen, and nothing else', async () => {
+    const offscreen = (c: HTMLElement, id: string) =>
+      c.querySelector(`[data-testid="pane-${id}"]`)!.closest('.slot')!.classList.contains('offscreen');
+
+    const shown = render(PaneGrid, { props: { panes: panesOf(tabA), tabId: tabA, layoutMode: 'focus', active: true } });
+    expect(a.map((id) => offscreen(shown.container, id))).toEqual([false, false, false, false]);
+    cleanup();
+
+    for (const layoutMode of ['grid', 'focus'] as const) {
+      const { container, rerender } = render(PaneGrid, { props: { panes: panesOf(tabB), tabId: tabB, layoutMode, active: false } });
+      const other = panesOf(tabB)[1].id;
+      expect([offscreen(container, b), offscreen(container, other)]).toEqual([true, true]);
+      if (layoutMode === 'focus') {
+        floatingPane.set({ tabId: tabB, paneId: b });
+        await tick();
+        expect([offscreen(container, b), offscreen(container, other)]).toEqual([false, true]);
+        floatingPane.set(null);
+      }
+      await rerender({ active: true });
+      expect([offscreen(container, b), offscreen(container, other)]).toEqual([false, false]);
+      cleanup();
+    }
+  });
+
   it('switches to the project from the floating window', async () => {
     floatingPane.set({ tabId: tabB, paneId: b });
     const { getByText } = render(PaneGrid, {

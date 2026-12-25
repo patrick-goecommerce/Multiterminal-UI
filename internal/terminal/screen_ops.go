@@ -53,6 +53,28 @@ func (s *Screen) scrollRegionBottom() int {
 	return s.rows
 }
 
+// rotateUp moves rows top+1..bottom up by one and blanks the bottom row.
+//
+// The row that falls out at the top is reused as the new blank one. It used
+// to be thrown away for a fresh allocation, which cost cols*sizeof(Cell)
+// (about 4 KB at 120 columns) for every line a session prints. No reader
+// keeps a row past s.mu, so reusing it is safe.
+func (s *Screen) rotateUp(top, bottom int) {
+	row := s.cells[top]
+	copy(s.cells[top:bottom], s.cells[top+1:bottom+1])
+	copy(row, s.blankLine)
+	s.cells[bottom] = row
+}
+
+// rotateDown is rotateUp in the other direction: the bottom row falls out and
+// comes back blank at the top.
+func (s *Screen) rotateDown(top, bottom int) {
+	row := s.cells[bottom]
+	copy(s.cells[top+1:bottom+1], s.cells[top:bottom])
+	copy(row, s.blankLine)
+	s.cells[top] = row
+}
+
 // scrollUp scrolls the scroll region up by one line (content moves up,
 // new blank line appears at the bottom of the region).
 func (s *Screen) scrollUp() {
@@ -61,13 +83,7 @@ func (s *Screen) scrollUp() {
 	if top >= bottom || top < 0 || bottom >= s.rows {
 		return
 	}
-	// Shift rows up
-	for r := top; r < bottom; r++ {
-		s.cells[r] = s.cells[r+1]
-	}
-	// Blank the bottom row (fast copy from pre-allocated template)
-	s.cells[bottom] = make([]Cell, s.cols)
-	copy(s.cells[bottom], s.blankLine)
+	s.rotateUp(top, bottom)
 }
 
 // scrollDown scrolls the scroll region down by one line (content moves down,
@@ -78,11 +94,7 @@ func (s *Screen) scrollDown() {
 	if top >= bottom || top < 0 || bottom >= s.rows {
 		return
 	}
-	for r := bottom; r > top; r-- {
-		s.cells[r] = s.cells[r-1]
-	}
-	s.cells[top] = make([]Cell, s.cols)
-	copy(s.cells[top], s.blankLine)
+	s.rotateDown(top, bottom)
 }
 
 // eraseDisplay clears part of the screen.
@@ -150,12 +162,7 @@ func (s *Screen) insertLines(n int) {
 		if s.curRow > bottom {
 			break
 		}
-		// Shift rows down
-		for r := bottom; r > s.curRow; r-- {
-			s.cells[r] = s.cells[r-1]
-		}
-		s.cells[s.curRow] = make([]Cell, s.cols)
-		copy(s.cells[s.curRow], s.blankLine)
+		s.rotateDown(s.curRow, bottom)
 	}
 }
 
@@ -166,11 +173,7 @@ func (s *Screen) deleteLines(n int) {
 		if s.curRow > bottom {
 			break
 		}
-		for r := s.curRow; r < bottom; r++ {
-			s.cells[r] = s.cells[r+1]
-		}
-		s.cells[bottom] = make([]Cell, s.cols)
-		copy(s.cells[bottom], s.blankLine)
+		s.rotateUp(s.curRow, bottom)
 	}
 }
 

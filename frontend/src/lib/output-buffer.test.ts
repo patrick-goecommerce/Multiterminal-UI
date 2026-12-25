@@ -70,4 +70,50 @@ describe('PendingOutput', () => {
     expect(buf.isEmpty).toBe(true);
     expect(buf.byteLength).toBe(0);
   });
+
+  // A pane in a background tab collects thousands of spinner frames. Kept as
+  // one array each they cost several times the bytes they carry.
+  it('packs a long run of small chunks without changing a byte', () => {
+    const buf = new PendingOutput(1024 * 1024);
+    const expected: number[] = [];
+    for (let i = 0; i < 5000; i++) {
+      const chunk = bytes(i & 0xff, (i >> 8) & 0xff, 7).slice(0, 1 + (i % 3));
+      expected.push(...chunk);
+      buf.push(chunk);
+    }
+
+    expect(buf.chunkCount).toBeLessThan(300);
+    expect(buf.byteLength).toBe(expected.length);
+    const got: number[] = [];
+    for (let part = buf.drain(1000); part; part = buf.drain(1000)) got.push(...part);
+    expect(got).toEqual(expected);
+    expect(buf.byteLength).toBe(0);
+  });
+
+  it('keeps chunks whole when pushes and drains alternate across blocks', () => {
+    const buf = new PendingOutput(1024 * 1024);
+    const frame = 5; // every chunk starts with 1 and ends with 2
+    let next = 0;
+    let read = 0;
+    for (let round = 0; round < 40; round++) {
+      for (let i = 0; i < 97; i++) buf.push(bytes(1, next & 0xff, (next++ >> 8) & 0xff, 0, 2));
+      while (read < next - 50) {
+        const part = buf.drain(333)!;
+        expect(part.length % frame).toBe(0);
+        for (let o = 0; o < part.length; o += frame) {
+          expect([part[o], part[o + 1] | (part[o + 2] << 8), part[o + 4]]).toEqual([1, read++, 2]);
+        }
+      }
+      expect(buf.byteLength % frame).toBe(0);
+    }
+  });
+
+  // One flush must stay bounded, or a pane coming back blocks the thread.
+  it('never packs a block beyond what one flush may carry', () => {
+    const buf = new PendingOutput(8 * 1024 * 1024);
+    for (let i = 0; i < 2000; i++) buf.push(filler(700));
+    for (let part = buf.drain(65536); part; part = buf.drain(65536)) {
+      expect(part.length).toBeLessThanOrEqual(65536);
+    }
+  });
 });

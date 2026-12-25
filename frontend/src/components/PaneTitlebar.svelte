@@ -12,8 +12,10 @@
   import StatusGlyph from './StatusGlyph.svelte';
   import AttentionMenu from './AttentionMenu.svelte';
   import { glyphKind } from '../lib/attention';
+  import { noUsableGpu } from '../lib/gpu';
 
   export let pane: Pane;
+  const calm = noUsableGpu(); // still marks instead of pulses
   export let paneIndex: number = 0;
   export let queueCount: number = 0;
   export let tabDir: string = '';
@@ -189,6 +191,7 @@
   class:titlebar-waiting-permission={pane.activity === 'waitingPermission'}
   class:titlebar-waiting-answer={pane.activity === 'waitingAnswer'}
   class:titlebar-error={pane.activity === 'error'}
+  class:calm
   on:contextmenu={openTitleMenu}
 >
   <div class="pane-title-left">
@@ -319,6 +322,13 @@
   .titlebar-waiting-answer {
     background: var(--status-waiting-tint);
     animation: titlebar-blink-waiting 1.6s ease-in-out infinite;
+  }
+
+  /* No GPU: hold the pulse at its strongest point (see TerminalPane). */
+  .titlebar-waiting-permission.calm,
+  .titlebar-waiting-answer.calm {
+    background: rgba(214, 168, 92, 0.28);
+    animation: none;
   }
 
   .titlebar-error {

@@ -4,6 +4,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { WebglAddon } from '@xterm/addon-webgl';
 import { createWebLinksAddon, registerFileLinkProvider, type LinkHandler } from './links';
 import { registerOsc52Handler } from './clipboard';
+import { gpuKind } from './gpu';
 import { openExternal } from './external-links';
 
 /** Curated list of monospace fonts. Order = priority for fallback chain. */
@@ -280,8 +281,14 @@ export function webglContextCount(): number {
  * Must be called AFTER terminal.open(element). Calling it again for a
  * terminal that already renders with WebGL does nothing.
  * Falls back to DOM renderer silently if WebGL is unavailable or context limit reached.
+ *
+ * Without a GPU the browser still hands out WebGL contexts and draws them on
+ * the CPU, which costs far more than the DOM renderer, in CPU and in memory.
+ * There the DOM renderer stays. Its cells are not rounded down to whole
+ * pixels, so the same pane holds somewhat fewer columns.
  */
 export function attachWebglRenderer(terminal: Terminal): void {
+  if (gpuKind() === 'software') return;
   webglWanted.add(terminal);
   if (webglAddons.has(terminal)) return;
   if (activeWebglCount >= MAX_WEBGL_CONTEXTS) {
