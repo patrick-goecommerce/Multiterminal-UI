@@ -489,3 +489,90 @@ func TestRemote_MarkSeenCrossesTheWire(t *testing.T) {
 		t.Error("MarkSeen on an unknown session: want an error")
 	}
 }
+
+// clientSubCount sums the subscriptions every connected stream client holds.
+func clientSubCount(srv *Server) int {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	n := 0
+	for c := range srv.clients {
+		c.subsMu.Lock()
+		n += len(c.subs)
+		c.subsMu.Unlock()
+	}
+	return n
+}
+
+// Closing a session on the daemon must end the client's subscription and drop
+// the server's map entry. Otherwise every closed pane leaves a goroutine and a
+// channel waiting in the window and an entry in the daemon until the socket
+// ends (#206).
+func TestRemote_SubscriptionEndsWhenTheDaemonClosesTheSession(t *testing.T) {
+	host := newTestHost(t, nil)
+	addr, srv := serveHost(t, host)
+	r := dialTest(t, addr, nil)
+
+	id, err := r.Create(CreateSpec{Argv: sleepArgv(), Dir: sessionDir(t)})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	sub, err := r.Attach(id, ReplayAll)
+	if err != nil {
+		t.Fatalf("Attach: %v", err)
+	}
+	defer sub.Close()
+
+	// The daemon closes the session on its own, e.g. because another client
+	// asked it to or the pane was closed from a second window.
+	if err := host.Close(id); err != nil {
+		t.Fatalf("host.Close: %v", err)
+	}
+
+	deadline := time.After(10 * time.Second)
+	for {
+		select {
+		case _, ok := <-sub.C:
+			if ok {
+				continue
+			}
+			if n := clientSubCount(srv); n != 0 {
+				t.Errorf("server still holds %d subscription(s) after the session closed", n)
+			}
+			return
+		case <-deadline:
+			t.Fatal("client subscription stayed open after the daemon closed the session")
+		}
+	}
+}
+
+// Re-attaching replaces the subscription on both sides. The old forward
+// ending must not be mistaken for "session closed" and end the new one.
+func TestRemote_ReattachKeepsTheNewSubscriptionAlive(t *testing.T) {
+	host := newTestHost(t, nil)
+	addr, _ := serveHost(t, host)
+	r := dialTest(t, addr, nil)
+
+	id, err := r.Create(CreateSpec{Argv: shellArgv(), Dir: sessionDir(t)})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	first, err := r.Attach(id, ReplayAll)
+	if err != nil {
+		t.Fatalf("Attach: %v", err)
+	}
+	defer first.Close()
+
+	second, err := r.Attach(id, ReplayAll)
+	if err != nil {
+		t.Fatalf("re-Attach: %v", err)
+	}
+	defer second.Close()
+
+	if err := r.Write(id, []byte("echo after-reattach\r\n")); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	text, _ := collect(t, second, "after-reattach")
+	if !strings.Contains(text, "after-reattach") {
+		t.Errorf("new subscription output = %q, want the marker", text)
+	}
+}

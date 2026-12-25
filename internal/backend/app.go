@@ -261,40 +261,6 @@ func (a *AppService) resizeSession(id int, rows int, cols int) {
 	_ = a.host.Resize(id, rows, cols)
 }
 
-// closeSession terminates a session and removes it.
-// The session is closed asynchronously but removed from the map only
-// after Close() completes, ensuring streamOutput drains all buffered
-// data before the session is gone.
-func (a *AppService) closeSession(id int) {
-	if !a.hasSession(id) {
-		return
-	}
-	// Report "close" progress before removing the issue link
-	a.reportIssueProgress(id, progressClose, a.getSessionCost(id))
-
-	go func() {
-		// The host kills the whole process tree before closing and blocks
-		// until the process is gone, so the output pump has drained first.
-		// Killing the tree matters because Close only ends the root process;
-		// once it is gone taskkill /T can no longer reach its descendants
-		// (#185).
-		_ = a.host.Close(id)
-		a.mu.Lock()
-		delete(a.launches, id)
-		delete(a.finishStates, id)
-		delete(a.sessionIssues, id)
-		delete(a.sessionMode, id)
-		a.mu.Unlock()
-		a.worktreeStateMu.Lock()
-		delete(a.worktreeState, id)
-		delete(a.lastProbedCwd, id)
-		a.worktreeStateMu.Unlock()
-		// Clean up per-session activity tracking to prevent memory leak
-		cleanupActivityTracking(id)
-		cleanupNameTracking(id)
-	}()
-}
-
 // SaveTabs persists the current tab/pane layout to disk so it can be
 // restored on next startup.
 func (a *AppService) SaveTabs(state config.SessionState) {
