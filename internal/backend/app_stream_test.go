@@ -69,14 +69,14 @@ func TestBatchLoop_CoalescesABurstIntoOneFrame(t *testing.T) {
 	select {
 	case batch := <-got:
 		if string(batch[1]) != "ac" || string(batch[2]) != "b" {
-			t.Errorf("batch = %q", batch)
+			t.Errorf("batch = %v", batch)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("pending output was never emitted")
 	}
 	select {
 	case extra := <-got:
-		t.Errorf("one burst produced a second event: %q", extra)
+		t.Errorf("one burst produced a second event: %v", extra)
 	case <-time.After(5 * outputFrame):
 	}
 
@@ -85,7 +85,7 @@ func TestBatchLoop_CoalescesABurstIntoOneFrame(t *testing.T) {
 	select {
 	case batch := <-got:
 		if string(batch[3]) != "d" {
-			t.Errorf("second batch = %q", batch)
+			t.Errorf("second batch = %v", batch)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("the loop did not wake for the second burst")
