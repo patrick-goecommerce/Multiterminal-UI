@@ -2,9 +2,11 @@ package backend
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -145,6 +147,150 @@ func TestCloseSession_ForgetsTheSession(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Error("the session is still there after CloseSession")
+}
+
+// flakyHost wraps a Host so a test can make Get or Close fail the way the
+// daemon link does when the connection resets or a request times out.
+// closeErrs is consumed one call at a time; nil means the call reaches the
+// wrapped host.
+type flakyHost struct {
+	hub.Host
+	getErr error
+
+	mu         sync.Mutex
+	closeErrs  []error
+	closeCalls int
+}
+
+func (h *flakyHost) Get(id int) (hub.SessionSummary, error) {
+	if h.getErr != nil {
+		return hub.SessionSummary{}, h.getErr
+	}
+	return h.Host.Get(id)
+}
+
+func (h *flakyHost) Close(id int) error {
+	h.mu.Lock()
+	h.closeCalls++
+	var err error
+	if len(h.closeErrs) > 0 {
+		err = h.closeErrs[0]
+		h.closeErrs = h.closeErrs[1:]
+	}
+	h.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return h.Host.Close(id)
+}
+
+func (h *flakyHost) calls() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.closeCalls
+}
+
+func waitForSessionGone(t *testing.T, h hub.Host, id int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := h.Get(id); errors.Is(err, hub.ErrNoSession) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("session %d still exists after closeSession", id)
+}
+
+// A transport error from Get is not "session gone": in daemon mode a timeout
+// or reset connection still leaves the session running on the far side, and
+// skipping Close orphans it until the next start adopts it (#206).
+func TestCloseSession_TransportErrorOnLookupStillCloses(t *testing.T) {
+	a := newTestApp()
+	emb := a.host.(*hub.Embedded)
+	t.Cleanup(emb.Release)
+
+	id, err := emb.Create(hub.CreateSpec{Argv: sleepArgvForTest(), Dir: sessionDir(t)})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	fh := &flakyHost{Host: emb, getErr: errors.New("dial tcp 127.0.0.1:1: connect: connection refused")}
+	a.host = fh
+
+	a.closeSession(id)
+
+	waitForSessionGone(t, emb, id)
+	if n := fh.calls(); n != 1 {
+		t.Errorf("Close called %d times, want 1", n)
+	}
+}
+
+// The absent-session answer still short-circuits, so closing a pane whose
+// session is already gone does not fire a DELETE at the daemon.
+func TestCloseSession_UnknownSessionDoesNotCallClose(t *testing.T) {
+	a := newTestApp()
+	emb := a.host.(*hub.Embedded)
+	t.Cleanup(emb.Release)
+	fh := &flakyHost{Host: emb}
+	a.host = fh
+
+	a.closeSession(42)
+
+	time.Sleep(100 * time.Millisecond)
+	if n := fh.calls(); n != 0 {
+		t.Errorf("Close called %d times for an unknown session, want 0", n)
+	}
+}
+
+// A Close that fails on transport is retried once instead of being discarded;
+// the first attempt can lose the connection before the daemon answers.
+func TestCloseSession_RetriesATransportCloseOnce(t *testing.T) {
+	a := newTestApp()
+	emb := a.host.(*hub.Embedded)
+	t.Cleanup(emb.Release)
+
+	id, err := emb.Create(hub.CreateSpec{Argv: sleepArgvForTest(), Dir: sessionDir(t)})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	fh := &flakyHost{
+		Host:      emb,
+		closeErrs: []error{errors.New("dial tcp 127.0.0.1:1: i/o timeout")},
+	}
+	a.host = fh
+
+	a.closeSession(id)
+
+	waitForSessionGone(t, emb, id)
+	if n := fh.calls(); n != 2 {
+		t.Errorf("Close called %d times, want 2 (initial + one retry)", n)
+	}
+}
+
+// Both failures together: the lookup times out and the first Close fails, so
+// the retry is what ends the session.
+func TestCloseSession_RetriesCloseAfterAFailedLookup(t *testing.T) {
+	a := newTestApp()
+	emb := a.host.(*hub.Embedded)
+	t.Cleanup(emb.Release)
+
+	id, err := emb.Create(hub.CreateSpec{Argv: sleepArgvForTest(), Dir: sessionDir(t)})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	fh := &flakyHost{
+		Host:      emb,
+		getErr:    errors.New("context deadline exceeded"),
+		closeErrs: []error{errors.New("connection reset by peer")},
+	}
+	a.host = fh
+
+	a.closeSession(id)
+
+	waitForSessionGone(t, emb, id)
+	if n := fh.calls(); n != 2 {
+		t.Errorf("Close called %d times, want 2 (initial + one retry)", n)
+	}
 }
 
 // A truncated chunk means the ring dropped bytes. Appending across that gap

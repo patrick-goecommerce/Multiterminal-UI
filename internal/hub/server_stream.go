@@ -163,6 +163,26 @@ func (c *streamClient) forward(id int, sub *Subscription) {
 			data = data[n:]
 		}
 	}
+	// sub.C ended. If this is still the subscription registered for id, the
+	// session's ring closed (the session ended), not the client detaching or
+	// replacing it: both remove or overwrite the map entry before closing the
+	// old subscription. Forget it and tell the client, so its subscription
+	// ends too instead of waiting for output that will never come (#206).
+	if c.dropSub(id, sub) {
+		c.sendControl(control{Op: opError, ID: id, Message: "session closed"})
+	}
+}
+
+// dropSub removes sub from the client's subscriptions when it is still the
+// current one for id, and reports whether it was.
+func (c *streamClient) dropSub(id int, sub *Subscription) bool {
+	c.subsMu.Lock()
+	defer c.subsMu.Unlock()
+	if c.subs[id] != sub {
+		return false
+	}
+	delete(c.subs, id)
+	return true
 }
 
 func (c *streamClient) sendControl(msg control) {
