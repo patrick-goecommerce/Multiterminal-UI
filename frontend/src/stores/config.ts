@@ -140,6 +140,8 @@ export interface AppConfig {
   gemini_enabled?: boolean;
   commit_reminder_minutes: number;
   restore_session?: boolean;
+  /** Start only the visible tab's panes on restore; undefined counts as on. */
+  lazy_restore?: boolean;
   logging_enabled?: boolean;
   auto_branch_on_issue?: boolean;
   force_worktrees?: boolean;

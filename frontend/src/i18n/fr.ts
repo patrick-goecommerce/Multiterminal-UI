@@ -185,6 +185,12 @@ const fr = {
     namePrompt: 'Nom du projet :',
   },
   terminal: {
+    rebuildWaiting: 'Chargement de l’historique …',
+    rebuildFailed: 'La session ne répond pas',
+    rebuildFailedNote: 'L’historique manque encore, la saisie n’est donc pas transmise. MTUI continue d’essayer.',
+    rebuildRetry: 'Réessayer',
+    restartConfirm: 'Arrêter le processus de ce volet et le redémarrer ? La conversation Claude se poursuit, le travail en cours est interrompu.',
+    restartFailed: 'Le redémarrage a échoué. Le volet reste en place.',
     processExited: 'Processus terminé',
     restart: 'Redémarrer',
     close: 'Fermer',

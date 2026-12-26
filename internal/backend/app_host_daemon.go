@@ -49,6 +49,8 @@ func (a *AppService) newSessionHost() hub.Host {
 			GH:        hub.ExecGH,
 			Sink:      hub.SinkFunc(a.onHostEvent),
 			MCP:       a.mcpLazy.gw,
+			// What a hidden pane had in its terminal, it gets back.
+			Scrollback: func() int { return a.cfg.TerminalScrollback },
 		})
 	}
 
@@ -141,6 +143,9 @@ type LiveSession struct {
 	Mode     string  `json:"mode" yaml:"mode"`
 	Activity string  `json:"activity" yaml:"activity"`
 	Running  bool    `json:"running" yaml:"running"`
+	// NeverStarted is a pane an earlier window restored asleep and nobody
+	// opened since: its first start is still to come.
+	NeverStarted bool `json:"never_started" yaml:"never_started"`
 }
 
 // ListLiveSessions returns the sessions the host is holding right now.
@@ -159,6 +164,8 @@ func (a *AppService) ListLiveSessions() []LiveSession {
 			Mode:     s.Mode,
 			Activity: string(s.Activity),
 			Running:  s.Status == hub.StatusRunning,
+
+			NeverStarted: s.NeverStarted,
 		})
 	}
 	return out

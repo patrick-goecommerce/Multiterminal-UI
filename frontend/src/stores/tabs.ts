@@ -66,6 +66,18 @@ export interface Pane {
   /** Unix seconds when the current activity state began; 0 = unknown. */
   activitySince: number;
   attention?: PaneAttention;
+  /** Set while the pane was restored asleep and its process never ran. */
+  dormant?: DormantPane;
+}
+
+/** What a never-started pane has to hand on unchanged if the app ends before
+ *  anybody opens its tab. */
+export interface DormantPane {
+  /** claudeSessionId was pinned for this start: nothing to resume yet. */
+  newConversation: boolean;
+  /** The state before the restart and when it began (#189). */
+  activity: string;
+  activitySince: number;
 }
 
 /** Resolve the name shown in a pane titlebar.
@@ -140,6 +152,9 @@ function createTabStore() {
             // activitySince is paired with activity: while "resuming" is held,
             // the duration shown must still count from when it began, not from
             // the "active" state the backend confirmed underneath it.
+            // Any state but "sleeping" means a process runs, whoever started it
+            // (the tab, a queued prompt, another agent).
+            if (activity && activity !== 'sleeping') delete pane.dormant;
             if (activity && !stayResuming) {
               pane.activity = activity as Pane['activity'];
               pane.activitySince = activitySince;
@@ -295,6 +310,18 @@ function createTabStore() {
         return state;
       });
       return paneId;
+    },
+
+    /** Mark a restored pane as asleep and never started. */
+    setDormant(tabId: string, paneId: string, dormant: DormantPane) {
+      update((state) => {
+        const pane = state.tabs.find((t) => t.id === tabId)?.panes.find((p) => p.id === paneId);
+        if (pane) {
+          pane.dormant = dormant;
+          pane.activity = 'sleeping';
+        }
+        return state;
+      });
     },
 
     closePane(tabId: string, paneId: string) {

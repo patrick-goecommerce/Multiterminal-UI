@@ -93,7 +93,7 @@ func (a *AppService) resumeSession(id int) error {
 	if summary.Status != hub.StatusSuspended {
 		return nil
 	}
-	if summary.ResumeID == "" {
+	if summary.ResumeID == "" && !summary.NeverStarted {
 		return errors.New("no claude session id known for this pane — it cannot be resumed")
 	}
 	if len(spec.argv) == 0 {
@@ -107,7 +107,10 @@ func (a *AppService) resumeSession(id int) error {
 	if dir == "" {
 		dir = summary.Dir
 	}
-	argv := resumeArgv(spec.argv, summary.ResumeID)
+	argv := spec.argv
+	if !summary.NeverStarted {
+		argv = resumeArgv(spec.argv, summary.ResumeID)
+	}
 	env := a.sessionEnv(id, dir, spec.mode)
 
 	if err := a.host.Resume(id, argv, dir, env); err != nil {

@@ -57,17 +57,21 @@ func (h *Embedded) Create(spec CreateSpec) (int, error) {
 		sess.SetResumeID(spec.ResumeID)
 	}
 	// The spec keeps the caller's argv: a wake builds its command line from
-	// it, and the MCP part is only good for this one process.
-	if err := sess.Start(h.prepareMCP(id, spec, spec.Argv, spec.Env), spec.Dir, spec.Env); err != nil {
+	// it, and the MCP part is only good for this one process. A session that
+	// starts asleep has no process yet, so its wake prepares that part.
+	if spec.Asleep {
+		sess.StartAsleep(spec.Dir)
+	} else if err := sess.Start(h.prepareMCP(id, spec, spec.Argv, spec.Env), spec.Dir, spec.Env); err != nil {
 		h.releaseMCP(id)
 		return 0, fmt.Errorf("hub: start session %d: %w", id, err)
 	}
 	m := &managed{
 		sess:      sess,
-		ring:      NewRing(h.ringBytes),
+		ring:      h.newRing(spec.Rows, spec.Cols),
 		spec:      spec,
 		startedAt: time.Now(),
 	}
+	m.neverStarted.Store(spec.Asleep)
 
 	h.mu.Lock()
 	if h.closed {
@@ -78,6 +82,9 @@ func (h *Embedded) Create(spec CreateSpec) (int, error) {
 	}
 	h.sessions[id] = m
 	h.mu.Unlock()
+	if spec.Asleep {
+		_ = h.ForceActivity(id, ActivitySleeping, time.Now())
+	}
 
 	// Report the session before starting its watchers. A process that exits
 	// at once (a typo in argv, a one-line script) would otherwise race its own

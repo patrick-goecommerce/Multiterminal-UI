@@ -28,6 +28,7 @@ type Embedded struct {
 	hubID       string
 	version     string
 	ringBytes   int
+	scrollback  func() int
 	sink        EventSink
 	killTree    func(pid int)
 	launcher    Launcher
@@ -58,6 +59,8 @@ type managed struct {
 	startedAt time.Time
 	closing   atomic.Bool // set by Close: the exit that follows is not a failure
 	resumeMu  sync.Mutex  // one Resume at a time, see Resume
+	// neverStarted holds until the first process of an asleep Create runs.
+	neverStarted atomic.Bool
 }
 
 // NewEmbedded returns a Host owning sessions in this process.
@@ -78,6 +81,7 @@ func NewEmbedded(opts Options) *Embedded {
 		hubID:       id,
 		version:     opts.Version,
 		ringBytes:   ring,
+		scrollback:  opts.Scrollback,
 		sink:        opts.Sink,
 		killTree:    opts.KillTree,
 		launcher:    opts.Launcher,
@@ -135,6 +139,7 @@ func (h *Embedded) Info() Info {
 		Version:   h.version,
 		PID:       os.Getpid(),
 		StartedAt: h.startedAt,
+		Replay:    true,
 	}
 }
 
@@ -169,6 +174,7 @@ func (h *Embedded) Resize(id, rows, cols int) error {
 	if err != nil {
 		return err
 	}
+	m.ring.NoteSize(rows, cols)
 	m.sess.Resize(rows, cols)
 	return nil
 }

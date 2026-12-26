@@ -38,7 +38,8 @@ func (h *Embedded) Wake(id int) error {
 	// resolve it that way, and a Wake that disagreed would refuse to wake
 	// exactly the sessions that do report hooks.
 	resumeID := effectiveResumeID(m.sess)
-	if resumeID == "" {
+	neverStarted := m.neverStarted.Load()
+	if resumeID == "" && !neverStarted {
 		// Without the agent's conversation ID a resume would start a fresh
 		// conversation in the same pane, silently losing the work the pane was
 		// put to sleep to preserve. Refusing is the safe half of that choice.
@@ -57,7 +58,10 @@ func (h *Embedded) Wake(id int) error {
 	spec := m.spec
 	h.mu.Unlock()
 
-	argv := h.launcher.ResumeArgv(spec.Argv, resumeID)
+	argv := spec.Argv
+	if !neverStarted {
+		argv = h.launcher.ResumeArgv(spec.Argv, resumeID)
+	}
 	env := h.launcher.Env(id, spec.Dir, spec.Mode)
 	log.Printf("[hub] waking session %d (resume id %s)", id, resumeID)
 	return h.Resume(id, argv, spec.Dir, env)

@@ -20,6 +20,11 @@ type Options struct {
 	// RingBytes is the per-session replay buffer. Zero means DefaultRingBytes;
 	// a negative value switches replay off while still counting offsets.
 	RingBytes int
+	// Scrollback says how many scrolled-off lines a replay reaches back beyond
+	// the ring. It is read when a session starts and should be what a pane
+	// keeps itself, or a rebuilt pane comes back with less than it had. Nil or
+	// zero means DefaultScrollback.
+	Scrollback func() int
 	// Sink receives session events. Nil discards them.
 	Sink EventSink
 	// Scan turns on the host's own activity scan. It has to be on wherever

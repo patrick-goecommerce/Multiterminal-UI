@@ -12,6 +12,9 @@ import (
 
 // dispatchCSI executes a CSI sequence given the final command byte.
 func (s *Screen) dispatchCSI(cmd byte) {
+	if s.dispatchModes(cmd) {
+		return // modes, private and intermediate sequences: screen_modes.go
+	}
 	params := s.parseCSIParams()
 
 	switch cmd {
@@ -93,18 +96,19 @@ func (s *Screen) dispatchCSI(cmd byte) {
 		s.handleSGR(params)
 	case 'r': // DECSTBM – Set Scrolling Region
 		top := paramDefault(params, 0, 1)
-		bottom := paramDefault(params, 1, s.rows)
-		s.scrollTop = top
-		s.scrollBottom = bottom
+		bottom := min(paramDefault(params, 1, s.rows), s.rows)
+		if top < bottom { // anything else is ignored, as in xterm.js
+			s.scrollTop = top
+			s.scrollBottom = bottom
+			s.curRow, s.curCol = 0, 0
+		}
 	case 's': // Save Cursor Position
 		s.savedRow = s.curRow
 		s.savedCol = s.curCol
 	case 'u': // Restore Cursor Position
 		s.curRow = s.savedRow
 		s.curCol = s.savedCol
-	case 'h', 'l': // Set/Reset Mode – largely ignored
-		// We handle CSI ? 25 h/l (show/hide cursor) by ignoring it
-		// since our rendering always shows the cursor.
+		s.clampCursor()
 	case 'X': // Erase Characters
 		n := paramDefault(params, 0, 1)
 		for i := 0; i < n && s.curCol+i < s.cols; i++ {

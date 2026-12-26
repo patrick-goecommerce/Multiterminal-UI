@@ -10,6 +10,13 @@ import (
 // so it goes over HTTP rather than the stream socket: these are questions and
 // one-off updates, not the byte-per-keystroke path.
 
+// Replay implements Host.
+func (r *Remote) Replay(id int) (Replay, error) {
+	var out Replay
+	err := r.call(http.MethodGet, fmt.Sprintf("/v1/sessions/%d/replay", id), nil, &out)
+	return out, err
+}
+
 // PlainText implements Host.
 func (r *Remote) PlainText(id int) (string, error) {
 	var out struct {

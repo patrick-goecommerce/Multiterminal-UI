@@ -18,6 +18,19 @@ func (s *Screen) processByte(b byte) {
 		s.processOSC(b)
 	case stateOSCEsc:
 		s.processOSCEsc(b)
+	case stateESCInter:
+		s.processESCInter(b)
+	case stateString:
+		if b == 0x1b {
+			s.state = stateStringEsc
+		} else if b == 0x18 || b == 0x1a { // CAN, SUB abort
+			s.state = stateNormal
+		}
+	case stateStringEsc:
+		s.state = stateNormal
+		if b != '\\' { // not the terminator: a sequence of its own
+			s.processESC(b)
+		}
 	}
 }
 
@@ -60,6 +73,8 @@ func (s *Screen) processNormal(b byte) {
 			s.curCol = s.cols - 1
 		}
 	case 0x07: // BEL – ignore
+	case 0x0e, 0x0f: // SO, SI
+		s.modes.shift = b == 0x0e
 	default:
 		if b >= 0x20 && b <= 0x7E { // printable ASCII
 			s.putChar(rune(b))
@@ -95,6 +110,7 @@ func (s *Screen) processESC(b byte) {
 	case '8': // DEC Restore Cursor
 		s.curRow = s.savedRow
 		s.curCol = s.savedCol
+		s.clampCursor() // saved in a window that was larger then
 		s.state = stateNormal
 	case 'D': // Index (move down, scroll if at bottom)
 		s.lineFeed()
@@ -105,9 +121,36 @@ func (s *Screen) processESC(b byte) {
 	case 'c': // Full Reset (RIS)
 		s.fullReset()
 		s.state = stateNormal
-	default:
-		// Unknown ESC sequence – return to normal
+	case '=', '>': // application / numeric keypad
+		s.modes.keypad = b == '='
 		s.state = stateNormal
+	case 'E': // Next Line
+		s.curCol = 0
+		s.lineFeed()
+		s.state = stateNormal
+	case 'P', 'X', '^', '_': // DCS, SOS, PM, APC: a string for somebody else
+		s.escInter = b
+		s.state = stateString
+	case 0x1b: // a new sequence starts over
+		s.state = stateESC
+	default:
+		s.state = stateNormal
+		if b >= 0x20 && b <= 0x2F { // e.g. ESC ( B, the final byte follows
+			s.escInter = b
+			s.state = stateESCInter
+		}
+	}
+}
+
+// processESCInter handles the final byte of "ESC intermediate final". Only the
+// charset designations mean something to a viewer later on.
+func (s *Screen) processESCInter(b byte) {
+	s.state = stateNormal
+	if g := strings.IndexByte("()*+", s.escInter); g >= 0 {
+		s.modes.charsets[g] = b
+		if b == 'B' { // ASCII, the default
+			s.modes.charsets[g] = 0
+		}
 	}
 }
 
@@ -121,6 +164,14 @@ func (s *Screen) processCSI(b byte) {
 	if b >= 0x20 && b <= 0x2F {
 		// Intermediate byte – store and wait for final
 		s.csiBuf = append(s.csiBuf, b)
+		return
+	}
+	if b == 0x1b { // the sequence was cut short by a new one
+		s.state = stateESC
+		return
+	}
+	if b < 0x20 { // a control inside a sequence acts as if it stood before it
+		s.processNormal(b)
 		return
 	}
 	// Final byte 0x40-0x7E → dispatch
@@ -165,5 +216,9 @@ func (s *Screen) handleOSC() {
 	// OSC 2 ; <title> – set window title
 	if strings.HasPrefix(payload, "0;") || strings.HasPrefix(payload, "2;") {
 		s.Title = payload[2:]
+	}
+	// OSC 8 ; params ; uri – hyperlink, closed by an empty one
+	if target, ok := strings.CutPrefix(payload, "8;"); ok && strings.Contains(target, ";") {
+		s.openLink(target)
 	}
 }

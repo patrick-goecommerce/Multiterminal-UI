@@ -185,6 +185,12 @@ const en = {
     namePrompt: 'Project name:',
   },
   terminal: {
+    rebuildWaiting: 'Loading history …',
+    rebuildFailed: 'The session does not answer',
+    rebuildFailedNote: 'The history is still missing, so input does not get through. MTUI keeps trying.',
+    rebuildRetry: 'Try again',
+    restartConfirm: 'End this pane\'s process and start it again? A Claude conversation continues, work in progress is interrupted.',
+    restartFailed: 'The restart failed. The pane stays as it is.',
     processExited: 'Process exited',
     restart: 'Restart',
     close: 'Close',

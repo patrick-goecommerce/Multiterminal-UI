@@ -34,7 +34,7 @@
   import { createGlobalKeyHandler } from './lib/shortcuts';
   import { sendNotification } from './lib/notifications';
   import { installExternalLinkInterceptor } from './lib/external-links';
-  import { restoreSession, saveSession, closePaneSession, closeTabWithSessions } from './lib/session';
+  import { restoreSession, saveSession, closePaneSession, closeTabWithSessions, restartKeepingConversation } from './lib/session';
   import { NO_SESSION, sessionNumber, type SessionRef } from './lib/sessionRef';
   import { startKeepAliveLoop } from './lib/keepalive';
   import { fetchBranch, fetchCommitAge, fetchConflicts, fetchIssueCount, fetchRepoURL } from './lib/git-polling';
@@ -939,7 +939,7 @@
     if (tab) tabStore.renamePane(tab.id, e.detail.paneId, e.detail.name);
   }
 
-  async function handleRestartPane(e: CustomEvent<{ paneId: string; sessionId: SessionRef; mode: PaneMode; model: string; name: string }>) {
+  async function handleRestartPane(e: CustomEvent<{ paneId: string; sessionId: SessionRef; mode: PaneMode; model: string; name: string; keepConversation?: boolean }>) {
     const tab = paneTab(e.detail.paneId);
     if (!tab) return;
     const { paneId, sessionId, mode, model, name } = e.detail;
@@ -947,6 +947,14 @@
     // the pane's server set instead of silently reverting to "all servers".
     const mcpProfile = tab.panes.find((p) => p.id === paneId)?.mcpProfile || '';
     const slot = layoutMode === 'focus' ? slotIndexOf(tab.id, paneId) : -1;
+    const old = tab.panes.find((p) => p.id === paneId);
+    if (e.detail.keepConversation && old) {
+      if (!confirm($t('terminal.restartConfirm'))) return;
+      const id = await restartKeepingConversation(tab.id, tab.dir || '', old, resolvedClaudePath, resolvedCodexPath, resolvedGeminiPath);
+      if (id) placePane(tab.id, id, slot);
+      else alert($t('terminal.restartFailed'));
+      return;
+    }
     App.CloseSession(sessionId);
     tabStore.closePane(tab.id, paneId);
     // Restart = fresh session, but still pin an id so it stays toggle-able to chat.

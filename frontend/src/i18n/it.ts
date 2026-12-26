@@ -185,6 +185,12 @@ const it = {
     namePrompt: 'Nome progetto:',
   },
   terminal: {
+    rebuildWaiting: 'Caricamento della cronologia …',
+    rebuildFailed: 'La sessione non risponde',
+    rebuildFailedNote: 'Manca ancora la cronologia, quindi i dati digitati non arrivano. MTUI continua a provare.',
+    rebuildRetry: 'Riprova',
+    restartConfirm: 'Terminare il processo di questo pannello e riavviarlo? La conversazione di Claude continua, il lavoro in corso si interrompe.',
+    restartFailed: 'Il riavvio non è riuscito. Il pannello resta com’è.',
     processExited: 'Processo terminato',
     restart: 'Riavvia',
     close: 'Chiudi',

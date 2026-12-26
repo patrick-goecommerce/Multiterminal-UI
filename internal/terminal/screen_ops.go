@@ -12,7 +12,7 @@ func (s *Screen) putChar(ch rune) {
 		s.lineFeed()
 	}
 	if s.curRow >= 0 && s.curRow < s.rows && s.curCol >= 0 && s.curCol < s.cols {
-		s.cells[s.curRow][s.curCol] = Cell{Char: ch, Style: s.style}
+		s.cells[s.curRow][s.curCol] = Cell{Char: ch, link: s.links.open, Style: s.style}
 	}
 	s.curCol++
 }
@@ -21,6 +21,7 @@ func (s *Screen) putChar(ch rune) {
 func (s *Screen) lineFeed() {
 	bottom := s.scrollRegionBottom() - 1 // convert to 0-indexed
 	if s.curRow == bottom {
+		s.keepTopLine()
 		s.scrollUp()
 	} else if s.curRow < s.rows-1 {
 		s.curRow++
@@ -99,7 +100,7 @@ func (s *Screen) scrollDown() {
 
 // eraseDisplay clears part of the screen.
 //
-//	0 = cursor to end, 1 = start to cursor, 2 = entire screen, 3 = entire + scrollback
+//	0 = cursor to end, 1 = start to cursor, 2 = entire screen, 3 = scrollback
 func (s *Screen) eraseDisplay(mode int) {
 	blank := Cell{Char: ' ', Style: s.style}
 	switch mode {
@@ -123,14 +124,14 @@ func (s *Screen) eraseDisplay(mode int) {
 		for c := 0; c <= s.curCol && c < s.cols; c++ {
 			s.cells[s.curRow][c] = blank
 		}
-	case 2, 3: // entire screen
+	case 3: // the scrollback only; the screen stays
+		s.history.clear()
+	case 2: // entire screen
 		for r := 0; r < s.rows; r++ {
 			for c := 0; c < s.cols; c++ {
 				s.cells[r][c] = blank
 			}
 		}
-		s.curRow = 0
-		s.curCol = 0
 	}
 }
 
@@ -158,8 +159,8 @@ func (s *Screen) eraseLine(mode int) {
 // insertLines inserts n blank lines at the cursor row, pushing content down.
 func (s *Screen) insertLines(n int) {
 	bottom := s.scrollRegionBottom() - 1
-	for i := 0; i < n; i++ {
-		if s.curRow > bottom {
+	for i := 0; i < min(n, s.rows); i++ {
+		if s.curRow > bottom || s.curRow < s.scrollRegionTop()-1 {
 			break
 		}
 		s.rotateDown(s.curRow, bottom)
@@ -169,8 +170,8 @@ func (s *Screen) insertLines(n int) {
 // deleteLines deletes n lines at the cursor row, pulling content up.
 func (s *Screen) deleteLines(n int) {
 	bottom := s.scrollRegionBottom() - 1
-	for i := 0; i < n; i++ {
-		if s.curRow > bottom {
+	for i := 0; i < min(n, s.rows); i++ {
+		if s.curRow > bottom || s.curRow < s.scrollRegionTop()-1 {
 			break
 		}
 		s.rotateUp(s.curRow, bottom)
@@ -207,7 +208,12 @@ func (s *Screen) fullReset() {
 	s.curCol = 0
 	s.scrollTop = 0
 	s.scrollBottom = 0
+	s.savedRow, s.savedCol = 0, 0
 	s.Title = ""
+	s.modes = screenModes{}
+	s.main = nil
+	s.links.open = 0
+	s.history.clear()
 	s.cells = makeGrid(s.rows, s.cols)
 }
 

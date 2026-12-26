@@ -206,6 +206,12 @@ const de = {
 
   // TerminalPane
   terminal: {
+    rebuildWaiting: 'Verlauf wird geladen …',
+    rebuildFailed: 'Die Sitzung antwortet nicht',
+    rebuildFailedNote: 'Der Verlauf fehlt noch, Eingaben kommen deshalb nicht an. MTUI versucht es weiter.',
+    rebuildRetry: 'Erneut versuchen',
+    restartConfirm: 'Den Prozess dieses Panes beenden und neu starten? Ein Claude-Gespräch wird fortgesetzt, laufende Arbeit bricht ab.',
+    restartFailed: 'Der Neustart ist fehlgeschlagen. Das Pane bleibt stehen.',
     processExited: 'Prozess beendet',
     restart: 'Neu starten',
     close: 'Schließen',

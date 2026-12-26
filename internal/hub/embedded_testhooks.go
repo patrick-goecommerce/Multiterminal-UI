@@ -20,7 +20,7 @@ import (
 func (h *Embedded) AdoptForTest(id int, sess *terminal.Session) {
 	m := &managed{
 		sess:      sess,
-		ring:      NewRing(h.ringBytes),
+		ring:      h.newRing(sess.Screen.Rows(), sess.Screen.Cols()),
 		spec:      CreateSpec{ID: id},
 		startedAt: time.Now(),
 	}

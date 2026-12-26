@@ -52,10 +52,13 @@ type SavedPane struct {
 	Display         string `json:"display,omitempty"`           // "chat" for chat panes; empty/"terminal" otherwise
 	ConversationID  string `json:"conversation_id,omitempty"`   // chat conversation id (when Display=="chat")
 	ClaudeSessionID string `json:"claude_session_id,omitempty"` // pinned claude session id; resumed on restore + terminal⇄chat toggle
-	UserRenamed     bool   `json:"user_renamed,omitempty"`      // true if the user manually named the pane (suppresses auto-naming)
-	MCPProfile      string `json:"mcp_profile,omitempty"`       // MCP profile name chosen at launch ("" = all global servers, "none" = zero); see config.MCPProfile
-	ActivitySince   int64  `json:"activity_since,omitempty"`    // unix seconds when the current activity state began; survives a restart so the pane keeps its duration
-	ActivityState   string `json:"activity_state,omitempty"`    // the activity ActivitySince belongs to ("done", "idle", …); the seed is honoured on restore only if the pane confirms this same state first
+	// ClaudeSessionNew: ClaudeSessionID was pinned for a pane that never ran, so
+	// there is no conversation to resume and the start has to create it.
+	ClaudeSessionNew bool   `json:"claude_session_new,omitempty"`
+	UserRenamed      bool   `json:"user_renamed,omitempty"`   // true if the user manually named the pane (suppresses auto-naming)
+	MCPProfile       string `json:"mcp_profile,omitempty"`    // MCP profile name chosen at launch ("" = all global servers, "none" = zero); see config.MCPProfile
+	ActivitySince    int64  `json:"activity_since,omitempty"` // unix seconds when the current activity state began; survives a restart so the pane keeps its duration
+	ActivityState    string `json:"activity_state,omitempty"` // the activity ActivitySince belongs to ("done", "idle", …); the seed is honoured on restore only if the pane confirms this same state first
 	// SessionID is the pane's session as the frontend holds it, "hub:id". It
 	// only means anything while that session is still alive, which is the
 	// case exactly when the session daemon owns it (session_host: daemon): the

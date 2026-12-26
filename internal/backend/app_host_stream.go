@@ -21,6 +21,7 @@ func (a *AppService) streamSession(id int) {
 		log.Printf("[stream] session %d: attach failed: %v", id, err)
 		return
 	}
+	a.outputBatch().forgetReplay(id) // this subscription starts from the front
 	go a.pumpToBatcher(id, sub)
 }
 
@@ -46,7 +47,7 @@ func (a *AppService) pumpToBatcher(id int, sub *hub.Subscription) {
 			})
 		}
 		if len(chunk.Data) > 0 {
-			a.outputBatch().add(id, chunk.Data)
+			a.outputBatch().addAt(id, chunk.Offset, chunk.Data)
 		}
 	}
 }

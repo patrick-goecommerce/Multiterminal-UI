@@ -200,6 +200,7 @@ export namespace backend {
 	    mode: string;
 	    activity: string;
 	    running: boolean;
+	    never_started: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new LiveSession(source);
@@ -213,6 +214,7 @@ export namespace backend {
 	        this.mode = source["mode"];
 	        this.activity = source["activity"];
 	        this.running = source["running"];
+	        this.never_started = source["never_started"];
 	    }
 	}
 	export class ClaudeDetectResult {
@@ -1160,6 +1162,7 @@ export namespace config {
 	    claude_models: ModelEntry[];
 	    commit_reminder_minutes: number;
 	    restore_session?: boolean;
+	    lazy_restore?: boolean;
 	    logging_enabled: boolean;
 	    auto_branch_on_issue?: boolean;
 	    force_worktrees?: boolean;
@@ -1218,6 +1221,7 @@ export namespace config {
 	        this.claude_models = this.convertValues(source["claude_models"], ModelEntry);
 	        this.commit_reminder_minutes = source["commit_reminder_minutes"];
 	        this.restore_session = source["restore_session"];
+	        this.lazy_restore = source["lazy_restore"];
 	        this.logging_enabled = source["logging_enabled"];
 	        this.auto_branch_on_issue = source["auto_branch_on_issue"];
 	        this.force_worktrees = source["force_worktrees"];
@@ -1301,6 +1305,7 @@ export namespace config {
 	    display?: string;
 	    conversation_id?: string;
 	    claude_session_id?: string;
+	    claude_session_new?: boolean;
 	    user_renamed?: boolean;
 	    static createFrom(source: any = {}) {
 	        return new SavedPane(source);
@@ -1326,6 +1331,7 @@ export namespace config {
 	        this.display = source["display"];
 	        this.conversation_id = source["conversation_id"];
 	        this.claude_session_id = source["claude_session_id"];
+	        this.claude_session_new = source["claude_session_new"];
 	        this.user_renamed = source["user_renamed"];
 	    }
 	}
