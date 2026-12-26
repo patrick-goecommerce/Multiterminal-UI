@@ -22,6 +22,9 @@ type Conversation struct {
 	Messages       []ChatMessage `json:"messages" yaml:"messages"`
 	SessionID      string        `json:"session_id,omitempty" yaml:"session_id,omitempty"`
 	PermissionMode string        `json:"permission_mode,omitempty" yaml:"permission_mode,omitempty"`
+	// MCPProfile is the pane's MCP profile at creation ("" = all servers, as in
+	// the launch dialog); nil on conversations saved before it was recorded.
+	MCPProfile *string `json:"mcp_profile,omitempty" yaml:"mcp_profile,omitempty"`
 }
 
 // ChatMessage represents a single message in a conversation.
@@ -41,7 +44,8 @@ type ChatMessage struct {
 // the conversation adopts that claude session id so the first message resumes
 // (`--resume`) an existing session instead of starting a fresh one — this is
 // how a terminal pane keeps Claude's context when toggled to chat display.
-func (a *AppService) CreateConversation(provider, model, scope, permissionMode, resumeID string) (Conversation, error) {
+// mcpProfile is that pane's profile, kept so every start of the chat uses it.
+func (a *AppService) CreateConversation(provider, model, scope, permissionMode, resumeID, mcpProfile string) (Conversation, error) {
 	if permissionMode == "" {
 		permissionMode = "plan"
 	}
@@ -53,6 +57,7 @@ func (a *AppService) CreateConversation(provider, model, scope, permissionMode, 
 		Scope:          scope,
 		PermissionMode: permissionMode,
 		SessionID:      resumeID,
+		MCPProfile:     &mcpProfile,
 		CreatedAt:      time.Now().Format(time.RFC3339),
 		UpdatedAt:      time.Now().Format(time.RFC3339),
 		Messages:       []ChatMessage{},
@@ -176,7 +181,7 @@ func (a *AppService) ensureChatSession(conv Conversation) (*ChatSession, error) 
 	}
 	a.mu.Unlock()
 
-	sess, err := a.startChatProcess(conv.ID, conv.Scope, conv.Model, conv.PermissionMode, conv.SessionID)
+	sess, err := a.startChatProcess(conv, conv.SessionID)
 	if err != nil {
 		return nil, err
 	}

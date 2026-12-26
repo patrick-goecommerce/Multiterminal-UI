@@ -59,7 +59,7 @@ func TestCreateConversation_AdoptsResumeID(t *testing.T) {
 	dir := t.TempDir()
 	app := newTestApp()
 
-	conv, err := app.CreateConversation("claude", "", dir, "plan", "sess-resume-42")
+	conv, err := app.CreateConversation("claude", "", dir, "plan", "sess-resume-42", "")
 	if err != nil {
 		t.Fatalf("CreateConversation error: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestCreateConversation_EmptyResumeID(t *testing.T) {
 	dir := t.TempDir()
 	app := newTestApp()
 
-	conv, err := app.CreateConversation("claude", "", dir, "plan", "")
+	conv, err := app.CreateConversation("claude", "", dir, "plan", "", "")
 	if err != nil {
 		t.Fatalf("CreateConversation error: %v", err)
 	}

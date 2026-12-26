@@ -66,7 +66,7 @@
   let layoutMode: string = $config.layout?.mode === 'focus' ? 'focus' : 'grid';
   let sessionDaemonLive = false;
 
-  let idleSuspendEnabled = ($config as any).idle_suspend?.enabled ?? false;
+  let idleSuspendEnabled = ($config as any).idle_suspend?.enabled ?? true;
   let idleSuspendMinutes = ($config as any).idle_suspend?.timeout_minutes || 30;
   let briefingBigFiles = $config.briefing?.big_diff_files || 15;
   let briefingBigLines = $config.briefing?.big_diff_lines || 500;
@@ -151,7 +151,7 @@
     sessionDaemonWanted = $config.session_host === 'daemon';
     layoutMode = $config.layout?.mode === 'focus' ? 'focus' : 'grid';
     App.UsesSessionDaemon().then((v: boolean) => { sessionDaemonLive = v; }).catch(() => {});
-    idleSuspendEnabled = ($config as any).idle_suspend?.enabled ?? false;
+    idleSuspendEnabled = ($config as any).idle_suspend?.enabled ?? true;
     idleSuspendMinutes = ($config as any).idle_suspend?.timeout_minutes || 30;
     briefingBigFiles = $config.briefing?.big_diff_files || 15;
     briefingBigLines = $config.briefing?.big_diff_lines || 500;
@@ -429,7 +429,7 @@
     audioDoneSound = '';
     audioInputSound = '';
     audioErrorSound = '';
-    idleSuspendEnabled = false;
+    idleSuspendEnabled = true;
     idleSuspendMinutes = 30;
     briefingBigFiles = 15;
     briefingBigLines = 500;

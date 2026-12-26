@@ -106,15 +106,18 @@ func scanNDJSON(r io.Reader, fn func(line []byte)) error {
 	return scanner.Err()
 }
 
-// startChatProcess launches the claude subprocess for a chat session.
+// startChatProcess launches the claude subprocess for a chat session, resuming
+// resumeID when it is set.
 // On Windows, claude is a .cmd shim → wrap via COMSPEC (see session.go).
-func (a *AppService) startChatProcess(convID, scope, model, permissionMode, resumeID string) (*ChatSession, error) {
+func (a *AppService) startChatProcess(conv Conversation, resumeID string) (*ChatSession, error) {
+	convID, scope := conv.ID, conv.Scope
 	path := a.resolvedClaudePath
 	if path == "" {
 		path = "claude"
 	}
-	args := buildChatArgs(model, permissionMode, resumeID)
-	cmd := wrapClaudeCmd(path, args)
+	args := buildChatArgs(conv.Model, conv.PermissionMode, resumeID)
+	args = append(args, a.mcpProfileArgs(scope, a.chatMCPProfile(conv))...)
+	cmd := wrapChatCmd(path, args)
 	cmd.Dir = scope
 	cmd.Env = filterEnv(os.Environ(), "CLAUDECODE")
 
@@ -203,7 +206,7 @@ func (a *AppService) recoverChatResume(dead *ChatSession) {
 		a.emitChatError(convID, "Neustart fehlgeschlagen: "+err.Error())
 		return
 	}
-	fresh, err := a.startChatProcess(convID, conv.Scope, conv.Model, conv.PermissionMode, "")
+	fresh, err := a.startChatProcess(conv, "")
 	if err != nil {
 		a.emitChatError(convID, "Neustart fehlgeschlagen: "+err.Error())
 		return

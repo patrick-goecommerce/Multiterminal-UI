@@ -176,12 +176,18 @@ func TestSuspendBlocker_DisabledFeatureBlocksEverything(t *testing.T) {
 	}
 }
 
-func TestIdleSuspendTimeout_OffUnlessEnabled(t *testing.T) {
+func TestIdleSuspendTimeout_OnUnlessDisabled(t *testing.T) {
 	a := newTestApp()
 
 	a.cfg.IdleSuspend = config.IdleSuspendSettings{Enabled: nil, TimeoutMinutes: 30}
-	if got := a.idleSuspendTimeout(); got != 0 {
-		t.Errorf("unset Enabled yielded %v, want 0 — the feature must be opt-in", got)
+	if got := a.idleSuspendTimeout(); got != 30*time.Minute {
+		t.Errorf("unset Enabled yielded %v, want 30m", got)
+	}
+
+	// A settings save can hand over a zero value without passing config.Load.
+	a.cfg.IdleSuspend = config.IdleSuspendSettings{}
+	if got := a.idleSuspendTimeout(); got != 30*time.Minute {
+		t.Errorf("zero settings yielded %v, want 30m", got)
 	}
 
 	off := false
