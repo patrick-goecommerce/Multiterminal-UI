@@ -391,6 +391,14 @@ export function ResizeSession(arg1, arg2, arg3) {
   return $Call.ByID(3357609161, arg1, arg2, arg3);
 }
 
+export function CanRebuildSession(arg1) {
+  return $Call.ByID(1996326870, arg1);
+}
+
+export function RebuildSession(arg1) {
+  return $Call.ByID(1165226234, arg1);
+}
+
 export function ResyncSession(arg1) {
   return $Call.ByID(3517924751, arg1);
 }

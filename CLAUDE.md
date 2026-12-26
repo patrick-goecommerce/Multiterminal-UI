@@ -397,6 +397,22 @@ process does not, and `SessionSummary.NeverStarted` is true until the first wake
 - **`Pane.dormant` is what a restart has to save unchanged** (state before the restart, whether the
   pinned Claude ID was ever used). Any state but "sleeping" clears it, whoever started the process.
 
+### Hidden terminals are released
+A pane hidden for ten minutes disposes its xterm.js, scrollback included, and builds it again from
+the host when shown (`RebuildSession` → `Host.Replay`, `frontend/src/lib/terminal-rebuild.ts`).
+- **What falls out of the ring is applied to a second screen** (`internal/hub/replay.go`), so the
+  replay starts from the exact state at the ring's first byte: 5000 lines of scrollback, both
+  buffers and every mode. A new mode a program can leave set belongs into `screen_modes.go`.
+- **Input waits until the replay is parsed** (`InputGate`). Before that the terminal does not know
+  about bracketed paste, and a multi-line paste would run line by line. If the host cannot answer,
+  the pane asks again and stays shut; it never opens without a replay.
+- **The mirror may see bytes drawn for another window size** (a resize overtakes output on its
+  way) and runs in the goroutine all output depends on: clamp every row and column.
+- `Repaint` is not the tool for this: it also draws into a person's own terminal (`mt read`) and
+  leaves the modes alone.
+- `frontend/src/lib/testdata/replay.json` is written by `TestReplayFixtureIsCurrent` and played into
+  a real xterm.js by the frontend tests. After changing the replay, regenerate it and run both.
+
 ### Focus Layout (opt-in)
 `layout.mode: focus` (Settings → Pane-Anordnung) replaces the grid: the two most recently used
 panes of a tab big, the rest small on the right, and below them everything that waits, from ALL

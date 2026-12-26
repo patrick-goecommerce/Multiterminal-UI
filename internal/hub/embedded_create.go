@@ -67,7 +67,7 @@ func (h *Embedded) Create(spec CreateSpec) (int, error) {
 	}
 	m := &managed{
 		sess:      sess,
-		ring:      NewRing(h.ringBytes),
+		ring:      h.newRing(spec.Rows, spec.Cols),
 		spec:      spec,
 		startedAt: time.Now(),
 	}

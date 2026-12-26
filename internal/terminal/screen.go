@@ -29,6 +29,7 @@ type CellStyle struct {
 // Cell represents one character position on the terminal screen.
 type Cell struct {
 	Char  rune
+	link  uint16 // OSC 8 target (screen_links.go); sits in padding, costs nothing
 	Style CellStyle
 }
 
@@ -40,11 +41,14 @@ type Cell struct {
 type parserState int
 
 const (
-	stateNormal parserState = iota
-	stateESC                // received ESC (\x1b)
-	stateCSI                // received ESC [
-	stateOSC                // received ESC ]
-	stateOSCEsc             // received ESC while inside an OSC (possible ST: ESC \)
+	stateNormal    parserState = iota
+	stateESC                   // received ESC (\x1b)
+	stateCSI                   // received ESC [
+	stateOSC                   // received ESC ]
+	stateOSCEsc                // received ESC while inside an OSC (possible ST: ESC \)
+	stateESCInter              // received ESC and an intermediate byte, e.g. ESC (
+	stateString                // inside a DCS, SOS, PM or APC string
+	stateStringEsc             // received ESC inside such a string
 )
 
 // Screen is a VT100-compatible virtual terminal screen buffer.
@@ -69,6 +73,13 @@ type Screen struct {
 	oscBuf   []byte // collects OSC payload
 	savedRow int    // DEC save cursor
 	savedCol int
+
+	escInter byte // the byte after ESC that opened stateESCInter/stateString
+
+	modes   screenModes
+	main    *mainBuffer // the normal screen while the alternate one shows
+	history lineHistory
+	links   linkTable
 
 	// Scroll region (1-indexed, inclusive). Zero means "use full screen".
 	scrollTop    int
@@ -116,19 +127,29 @@ func makeGrid(rows, cols int) [][]Cell {
 	return g
 }
 
+// resizeGrid returns a rows×cols copy of g, cut or padded at the bottom right.
+func resizeGrid(g [][]Cell, rows, cols int) [][]Cell {
+	ng := makeGrid(rows, cols)
+	for r := 0; r < rows && r < len(g); r++ {
+		copy(ng[r], g[r])
+	}
+	return ng
+}
+
 // Resize changes the screen dimensions, preserving content where possible.
 func (s *Screen) Resize(rows, cols int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	ng := makeGrid(rows, cols)
-	// Copy existing content
-	for r := 0; r < rows && r < s.rows; r++ {
-		for c := 0; c < cols && c < s.cols; c++ {
-			ng[r][c] = s.cells[r][c]
-		}
+	s.cells = resizeGrid(s.cells, rows, cols)
+	if s.main != nil {
+		s.main.cells = resizeGrid(s.main.cells, rows, cols)
+		s.main.scrollTop, s.main.scrollBottom = 0, 0
 	}
-	s.cells = ng
+	if rows != s.rows {
+		// A region from the old height would stop the screen from scrolling.
+		s.scrollTop, s.scrollBottom = 0, 0
+	}
 	s.rows = rows
 	s.cols = cols
 	s.blankLine = makeBlankLine(cols)

@@ -249,6 +249,10 @@ type Info struct {
 	Version   string    `json:"version" yaml:"version"`
 	PID       int       `json:"pid" yaml:"pid"`
 	StartedAt time.Time `json:"started_at" yaml:"started_at"`
+	// Replay reports that this host can rebuild a viewer's terminal
+	// (Host.Replay). A daemon from before it leaves the field out, and a
+	// window that would throw a terminal away there could not get it back.
+	Replay bool `json:"replay" yaml:"replay"`
 }
 
 // Chunk is one run of terminal output.

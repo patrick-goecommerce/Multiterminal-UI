@@ -206,6 +206,7 @@ const de = {
 
   // TerminalPane
   terminal: {
+    rebuildRetry: 'Verlauf nicht erreichbar, versuche es erneut …',
     processExited: 'Prozess beendet',
     restart: 'Neu starten',
     close: 'Schließen',

@@ -237,6 +237,13 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	case action == "replay" && r.Method == http.MethodGet:
+		replay, err := s.host.Replay(id)
+		if err != nil {
+			writeHostError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, replay)
 	case action == "repaint" && r.Method == http.MethodGet:
 		painted, err := s.host.Repaint(id)
 		if err != nil {

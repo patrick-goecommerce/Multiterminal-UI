@@ -19,13 +19,33 @@ import (
 type outputBatcher struct {
 	mu      sync.Mutex
 	pending map[int][]byte // sessionID → accumulated bytes
+	// rebuilds are replays queued ahead of a session's pending bytes, and
+	// frameRebuilds the ones that belong to the frame swap handed out last.
+	rebuilds      map[int][]hub.ReplaySegment
+	frameRebuilds map[int][]hub.ReplaySegment
+	// replayed is the stream offset a session's last replay reached. Its
+	// subscription still delivers bytes from before that; they are in the
+	// replay already.
+	replayed map[int]int64
+	// tails places a session's pending bytes in its stream.
+	tails map[int]streamTail
+	// held sessions wait for a replay: their bytes stay pending until it is
+	// known which of them it contains.
+	held map[int]bool
 	// wake has room for one signal: "something is pending". The loop sleeps
 	// on it instead of ticking 62 times a second through empty frames.
 	wake chan struct{}
 }
 
 func newOutputBatcher() *outputBatcher {
-	return &outputBatcher{pending: make(map[int][]byte), wake: make(chan struct{}, 1)}
+	return &outputBatcher{
+		pending:  make(map[int][]byte),
+		rebuilds: make(map[int][]hub.ReplaySegment),
+		replayed: make(map[int]int64),
+		tails:    make(map[int]streamTail),
+		held:     make(map[int]bool),
+		wake:     make(chan struct{}, 1),
+	}
 }
 
 // signal wakes the loop if it is not already awake.
@@ -71,6 +91,7 @@ func (b *outputBatcher) add(id int, data []byte) {
 func (b *outputBatcher) replaceWith(id int, build func() []byte) {
 	b.mu.Lock()
 	b.pending[id] = build()
+	delete(b.tails, id)
 	b.mu.Unlock()
 	b.signal()
 }
@@ -85,6 +106,17 @@ func (b *outputBatcher) swap() map[int][]byte {
 	}
 	old := b.pending
 	b.pending = make(map[int][]byte, len(old))
+	b.frameRebuilds, b.rebuilds = b.rebuilds, make(map[int][]hub.ReplaySegment)
+	for id := range b.held {
+		if raw, ok := old[id]; ok {
+			b.pending[id] = raw
+			delete(old, id)
+		}
+		if segs, ok := b.frameRebuilds[id]; ok {
+			b.rebuilds[id] = segs
+			delete(b.frameRebuilds, id)
+		}
+	}
 	return old
 }
 
@@ -143,11 +175,13 @@ func (a *AppService) emitOutputBatch(batch map[int][]byte) int {
 	items := make([]TerminalOutputEvent, 0, len(batch))
 	var n int
 	hubID := a.hubID() // once per flush, not per session
+	rebuilds := a.outputBatch().frameRebuilds
 	for id, raw := range batch {
 		n += len(raw)
 		items = append(items, TerminalOutputEvent{
-			ID:   hub.Local(hubID, id),
-			Data: base64.StdEncoding.EncodeToString(raw),
+			ID:      hub.Local(hubID, id),
+			Data:    base64.StdEncoding.EncodeToString(raw),
+			Rebuild: rebuilds[id],
 		})
 	}
 	a.app.Event.Emit("terminal:output-batch", items)

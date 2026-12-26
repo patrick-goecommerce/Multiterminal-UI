@@ -49,6 +49,8 @@ func (a *AppService) newSessionHost() hub.Host {
 			GH:        hub.ExecGH,
 			Sink:      hub.SinkFunc(a.onHostEvent),
 			MCP:       a.mcpLazy.gw,
+			// What a hidden pane had in its terminal, it gets back.
+			Scrollback: func() int { return a.cfg.TerminalScrollback },
 		})
 	}
 

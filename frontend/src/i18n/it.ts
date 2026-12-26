@@ -185,6 +185,7 @@ const it = {
     namePrompt: 'Nome progetto:',
   },
   terminal: {
+    rebuildRetry: 'Cronologia non raggiungibile, nuovo tentativo …',
     processExited: 'Processo terminato',
     restart: 'Riavvia',
     close: 'Chiudi',

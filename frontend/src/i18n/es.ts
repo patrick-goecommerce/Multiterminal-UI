@@ -185,6 +185,7 @@ const es = {
     namePrompt: 'Nombre del proyecto:',
   },
   terminal: {
+    rebuildRetry: 'Historial no disponible, reintentando …',
     processExited: 'Proceso terminado',
     restart: 'Reiniciar',
     close: 'Cerrar',

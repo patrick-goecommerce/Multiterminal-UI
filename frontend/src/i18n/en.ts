@@ -185,6 +185,7 @@ const en = {
     namePrompt: 'Project name:',
   },
   terminal: {
+    rebuildRetry: 'History not reachable, trying again …',
     processExited: 'Process exited',
     restart: 'Restart',
     close: 'Close',

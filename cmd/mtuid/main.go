@@ -133,6 +133,8 @@ func run(args []string) int {
 		// window closes, which is exactly the stretch a session goes cold in.
 		KeepAlive: keepAlivePolicy,
 		Briefing:  briefingPolicy,
+		// A pane that gave its terminal away gets this much back.
+		Scrollback: func() int { return config.Load().TerminalScrollback },
 		// CI turns red while no window is open; the watcher only reads.
 		GH: hub.ExecGH,
 		// A pane's MCP servers are children of whoever owns the pane.

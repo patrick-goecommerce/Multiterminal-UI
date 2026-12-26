@@ -5,6 +5,7 @@
   import { pasteToSession, copySelection, writeTextToSession } from '../lib/clipboard';
   import { encodeForPty } from '../lib/claude';
   import { PendingOutput } from '../lib/output-buffer';
+  import { InputGate, playReplay, RELEASE_DELAY_MS, REBUILD_RETRY_MS, type ReplaySegment } from '../lib/terminal-rebuild';
   import { sendNotification } from '../lib/notifications';
   import { playBell, audioMuted } from '../lib/audio';
   import { tabStore, type Pane } from '../stores/tabs';
@@ -61,6 +62,27 @@
   // the xterm.js instance when this pane's tab is first activated.
   let triggerMountTerminal: (() => void) | null = null;
 
+  let rebuildRetry: ReturnType<typeof setTimeout> | null = null;
+  let destroyed = false;
+
+  // Exposed inside onMount: throw the terminal away and mark it for a rebuild.
+  let dropTerminal: (() => boolean) | null = null;
+
+  // From the mount of a released pane until its replay is parsed: the
+  // terminal's size and modes belong to the replay, so nothing may fit it and
+  // input waits (lib/terminal-rebuild.ts).
+  let rebuilding = false;
+  const inputGate = new InputGate();
+
+  /** Fit the terminal to the pane and tell the PTY. */
+  function fitToPane(): { rows: number; cols: number } | undefined {
+    if (!termInstance || rebuilding) return undefined;
+    termInstance.fitAddon.fit();
+    const dims = termInstance.fitAddon.proposeDimensions();
+    if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
+    return dims;
+  }
+
   function handleLink(_event: MouseEvent, uri: string) {
     if (isUrl(uri)) {
       openExternal(uri);
@@ -115,11 +137,7 @@
       await App.ResumeSession(pane.sessionId);
       // The resumed claude inherits the PTY's start geometry, so re-send the
       // pane's real size — otherwise the woken TUI renders at 24x80.
-      if (termInstance) {
-        termInstance.fitAddon.fit();
-        const dims = termInstance.fitAddon.proposeDimensions();
-        if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
-      }
+      fitToPane();
     } catch (err) {
       console.error('[wakePane] failed:', err);
     } finally {
@@ -127,9 +145,24 @@
     }
   }
 
+  // First look at a pane that was restored asleep: start it. One try per pane;
+  // if it fails the pane stays asleep and a click tries again (wakePane). The
+  // real size goes first, so the agent draws its transcript only once.
+  let firstStartTried = false;
+  async function startDormant(rows: number, cols: number) {
+    if (firstStartTried || !pane.dormant) return;
+    firstStartTried = true;
+    try { await App.ResizeSession(pane.sessionId, rows, cols); } catch { /* starts at 24x80 */ }
+    await wakePane();
+  }
+
   function handlePaneMouseDown() {
     dispatch('focus', { paneId: pane.id });
     if (pane.activity === 'sleeping') void wakePane();
+  }
+
+  function pasteFromClipboard() {
+    inputGate.run(() => { void pasteToSession(pane.sessionId, termInstance?.terminal ?? null); });
   }
 
   function handleContextMenu(e: MouseEvent) {
@@ -142,17 +175,6 @@
 
   function closeContextMenu() {
     ctxMenuVisible = false;
-  // First look at a pane that was restored asleep: start it. One try per pane;
-  // if it fails the pane stays asleep and a click tries again (wakePane). The
-  // real size goes first, so the agent draws its transcript only once.
-  let firstStartTried = false;
-  async function startDormant(rows: number, cols: number) {
-    if (firstStartTried || !pane.dormant) return;
-    firstStartTried = true;
-    try { await App.ResizeSession(pane.sessionId, rows, cols); } catch { /* starts at 24x80 */ }
-    await wakePane();
-  }
-
   }
 
   function handleContextAction(e: CustomEvent<{ action: string }>) {
@@ -167,7 +189,7 @@
         break;
       case 'paste':
         markTyped();
-        pasteToSession(pane.sessionId, termInstance?.terminal ?? null);
+        pasteFromClipboard();
         break;
       case 'selectAll':
         termInstance.terminal.selectAll();
@@ -231,6 +253,19 @@
     // Unfocused panes in the same tab flush less aggressively (no cursor blinking, etc.).
     const FLUSH_DELAY_UNFOCUSED = 200; // ms
 
+    // After parse: hide cursor if it landed in Claude Code's "park zone"
+    // (status bar = last row, past col 40). The ❯ input cursor sits on the
+    // second-to-last row (col < 40) and is not affected.
+    function hideParkedCursor() {
+      if (!appCursorVisible || !termInstance) return;
+      const t = termInstance.terminal;
+      const active = (t as any).buffer?.active;
+      if (!active) return;
+      if (active.cursorY >= t.rows - 1 && active.cursorX >= 40) {
+        t.write(HIDE_CURSOR);
+      }
+    }
+
     function flushOutput() {
       if (!termInstance || !isReady || pending.isEmpty) {
         flushScheduled = false;
@@ -253,18 +288,7 @@
       buf.set(HIDE_CURSOR, 0);
       buf.set(merged, HIDE_CURSOR.length);
       buf.set(suffix, HIDE_CURSOR.length + total);
-      termInstance.terminal.write(buf, () => {
-        // After parse: hide cursor if it landed in Claude Code's "park zone"
-        // (status bar = last row, past col 40). The ❯ input cursor sits on the
-        // second-to-last row (col < 40) and is not affected.
-        if (!appCursorVisible || !termInstance) return;
-        const t = termInstance.terminal;
-        const active = (t as any).buffer?.active;
-        if (!active) return;
-        if (active.cursorY >= t.rows - 1 && active.cursorX >= 40) {
-          t.write(HIDE_CURSOR);
-        }
-      });
+      termInstance.terminal.write(buf, hideParkedCursor);
 
       if (!pending.isEmpty) {
         // Keep draining — unfocused panes at reduced rate to yield JS thread.
@@ -286,6 +310,71 @@
       App.ResyncSession(pane.sessionId).finally(() => {
         resyncInFlight = false;
       });
+    }
+
+    // released: the terminal was given away. Output is dropped until the
+    // replay that contains it arrives in the same event stream.
+    let released = false;
+
+    dropTerminal = () => {
+      if (released || rebuilding || (!termInstance && pending.isEmpty)) return false;
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      flushScheduled = false;
+      isReady = false;
+      pending.clear();
+      termInstance?.dispose();
+      termInstance = null;
+      released = true;
+      return true;
+    };
+
+    async function rebuildTerminal() {
+      rebuilding = true;
+      inputGate.close();
+      const queued = await App.RebuildSession(pane.sessionId).catch(() => false);
+      if (queued || !released || destroyed) return; // startReplay goes on when it arrives
+      // The daemon is away, or the session is. Without the replay the terminal
+      // does not know the program's modes, so input stays shut: a paste would
+      // go out unprotected. Say so and ask again.
+      inputGate.discard();
+      termInstance?.terminal.write(`\x1b[H\x1b[2m${$t('terminal.rebuildRetry')}\x1b[0m`);
+      rebuildRetry = setTimeout(rebuildTerminal, REBUILD_RETRY_MS);
+    }
+
+    async function startReplay(segments: ReplaySegment[], rest: Uint8Array) {
+      const mine = termInstance;
+      if (!mine) return;
+      released = false;
+      pending.clear();
+      if (rest.length > 0) pending.push(rest);
+      appCursorVisible = true;
+      await playReplay(mine.terminal, segments, (b64) => {
+        const bytes = decodeBase64(b64);
+        appCursorVisible = lastCursorVisible(bytes) ?? appCursorVisible;
+        return bytes;
+      });
+      if (termInstance === mine) finishRebuild();
+    }
+
+    function finishRebuild() {
+      rebuilding = false;
+      hideParkedCursor();
+      fitToPane();
+      isReady = true;
+      // The terminal got the focus before it knew that the program wants to
+      // hear about it.
+      const t = termInstance?.terminal;
+      if (t?.modes.sendFocusMode && t.textarea && document.activeElement === t.textarea) {
+        App.WriteToSession(pane.sessionId, encodeForPty('\x1b[I'));
+      }
+      inputGate.open();
+      scheduleFlush();
+    }
+
+    // A dropped backlog may have switched modes, which a repaint does not
+    // bring back. A hidden pane therefore starts over from the host.
+    async function onOverflow() {
+      if (!(await releaseIfHidden())) requestResync();
     }
 
     function scheduleFlush() {
@@ -331,7 +420,7 @@
     // Wails v3: payload is in event.data ([]TerminalOutputEvent { id, data })
     // Inactive panes buffer data silently — scheduleFlush() is a no-op when !active.
     cleanupFn = EventsOn('terminal:output-batch', (event: any) => {
-      const items: Array<{ id: SessionRef; data: string }> = event.data;
+      const items: Array<{ id: SessionRef; data: string; rebuild?: ReplaySegment[] }> = event.data;
       if (!Array.isArray(items)) return;
       let gotData = false;
       for (const item of items) {
@@ -358,6 +447,11 @@
           }
         }
 
+        if (released) {
+          if (item.rebuild && rebuilding) void startReplay(item.rebuild, bytes);
+          continue;
+        }
+
         if (pending.push(bytes)) {
           // Backlog overflowed and was dropped. Resuming with the bytes that
           // arrived after it would splice a hole into the VT100 stream, which
@@ -365,7 +459,7 @@
           // stay garbled for good (#157). Ask the backend to repaint from its
           // own VT100 mirror instead; the repaint is queued into the same output
           // stream, so it lands after anything still in flight.
-          requestResync();
+          void onOverflow();
         }
         gotData = true;
       }
@@ -393,11 +487,7 @@
         if (tabId) tabStore.setZoomDelta(tabId, pane.id, newDelta);
         if (zoomTimer) clearTimeout(zoomTimer);
         zoomTimer = setTimeout(() => {
-          if (termInstance) {
-            termInstance.fitAddon.fit();
-            const dims = termInstance.fitAddon.proposeDimensions();
-            if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
-          }
+          fitToPane();
           isZooming = false;
         }, 150);
       }
@@ -410,13 +500,7 @@
       // shrink the PTY to the fit addon's 2x1 minimum and rewrap the TUI.
       if (!containerEl.clientWidth || !containerEl.clientHeight) return;
       if (resizeTimer) clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => {
-        if (termInstance) {
-          termInstance.fitAddon.fit();
-          const dims = termInstance.fitAddon.proposeDimensions();
-          if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
-        }
-      }, 100);
+      resizeTimer = setTimeout(fitToPane, 100);
     });
     resizeObserver.observe(containerEl);
 
@@ -442,10 +526,12 @@
       // Must be called after open() — needs a live canvas element in the DOM.
       attachWebglRenderer(termInstance.terminal);
 
-      requestAnimationFrame(() => {
+      if (released) void rebuildTerminal();
+      else requestAnimationFrame(() => {
         termInstance?.fitAddon.fit();
         const dims = termInstance?.fitAddon.proposeDimensions();
-        if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
+        if (pane.dormant) void startDormant(dims?.rows ?? 24, dims?.cols ?? 80);
+        else if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
         // Give the shell time to process the resize before showing output.
         // This prevents cursor-hopping from the initial 24x80 → real size transition.
         setTimeout(() => {
@@ -460,20 +546,14 @@
       // flex layout fully settles, so the grid can be sized against fallback
       // glyph metrics — the view then looks slightly offset until a later reflow.
       // Re-fit once fonts are ready so the initial sizing is correct.
-      document.fonts.ready.then(() => {
-        if (!termInstance) return;
-        termInstance.fitAddon.fit();
-        const dims = termInstance.fitAddon.proposeDimensions();
-        if (pane.dormant) void startDormant(dims?.rows ?? 24, dims?.cols ?? 80);
-        else if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
-      });
+      document.fonts.ready.then(() => { fitToPane(); });
 
       termInstance.terminal.attachCustomKeyEventHandler((e: KeyboardEvent) => {
         if (e.type !== 'keydown') return true;
         if (e.ctrlKey && e.key === 'v') {
           e.preventDefault();
           markTyped();
-          pasteToSession(pane.sessionId, termInstance?.terminal ?? null);
+          pasteFromClipboard();
           return false;
         }
         if (e.ctrlKey && e.key === 'c' && termInstance?.terminal.hasSelection()) {
@@ -496,9 +576,18 @@
       });
 
       // A real keystroke; onData below also carries the terminal's own replies.
-      termInstance.terminal.onKey(() => markTyped());
+      termInstance.terminal.onKey(({ key }) => {
+        markTyped();
+        if (inputGate.closed) inputGate.run(() => sendInput(key));
+      });
 
       termInstance.terminal.onData((data: string) => {
+        // While a replay runs this carries xterm.js's answers to queries the
+        // program asked long ago; keystrokes come through onKey above.
+        if (!inputGate.closed) sendInput(data);
+      });
+
+      function sendInput(data: string) {
         // Typing into a sleeping pane means "I want it back". The keystroke is
         // dropped on purpose: it would land in a TUI that is still replaying.
         if (pane.activity === 'sleeping') {
@@ -506,7 +595,7 @@
           return;
         }
         App.WriteToSession(pane.sessionId, encodeForPty(data));
-      });
+      }
     }
 
     // Mount immediately if already active; otherwise wait for tab activation.
@@ -538,7 +627,26 @@
   }
   $: syncWebglWithTab(active);
 
+  // The rest of a hidden pane, scrollback and all, goes after ten minutes.
+  let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Give the terminal away if nobody looks and the host can bring it back. */
+  async function releaseIfHidden(): Promise<boolean> {
+    if (active || !(await App.CanRebuildSession(pane.sessionId).catch(() => false))) return false;
+    return !active && !!dropTerminal?.();
+  }
+
+  // Called from `$:` with `active` as its only argument (see CLAUDE.md).
+  function syncReleaseWithTab(isActive: boolean) {
+    if (releaseTimer) { clearTimeout(releaseTimer); releaseTimer = null; }
+    if (!isActive) releaseTimer = setTimeout(() => { releaseTimer = null; void releaseIfHidden(); }, RELEASE_DELAY_MS);
+  }
+  $: syncReleaseWithTab(active);
+
   onDestroy(() => {
+    destroyed = true;
+    if (rebuildRetry) clearTimeout(rebuildRetry);
+    if (releaseTimer) { clearTimeout(releaseTimer); releaseTimer = null; }
     if (webglReleaseTimer) { clearTimeout(webglReleaseTimer); webglReleaseTimer = null; }
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
     if (cleanupFn) cleanupFn();
@@ -580,11 +688,7 @@
     if (termInstance.terminal.options.scrollback !== newScrollback) {
       termInstance.terminal.options.scrollback = newScrollback;
     }
-    if (needsFit) {
-      termInstance.fitAddon.fit();
-      const dims = termInstance.fitAddon.proposeDimensions();
-      if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
-    }
+    if (needsFit) fitToPane();
   }
 
   // Lazy mount: create xterm.js when this pane's tab is first activated.
@@ -632,7 +736,7 @@
     const text = e.dataTransfer.getData('text/plain');
     if (text) {
       markTyped();
-      writeTextToSession(pane.sessionId, text);
+      inputGate.run(() => writeTextToSession(pane.sessionId, text));
     }
   }
 

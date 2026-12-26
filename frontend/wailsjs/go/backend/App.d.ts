@@ -211,6 +211,10 @@ export function ResendActivity(arg1:string):Promise<void>;
 
 export function ResizeSession(arg1:string,arg2:number,arg3:number):Promise<void>;
 
+export function CanRebuildSession(arg1:string):Promise<boolean>;
+
+export function RebuildSession(arg1:string):Promise<boolean>;
+
 export function ResyncSession(arg1:string):Promise<void>;
 
 export function SuspendSession(arg1:string):Promise<void>;

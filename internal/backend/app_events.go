@@ -6,6 +6,9 @@ import "github.com/patrick-goecommerce/Multiterminal-UI/internal/hub"
 type TerminalOutputEvent struct {
 	ID   hub.Ref `json:"id"`
 	Data string  `json:"data"` // base64-encoded
+	// Rebuild, when set, replaces everything this pane showed so far; Data
+	// continues after it. See RebuildSession.
+	Rebuild []hub.ReplaySegment `json:"rebuild,omitempty"`
 }
 
 // TerminalExitEvent is emitted when a PTY session exits.

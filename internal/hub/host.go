@@ -54,6 +54,11 @@ type Host interface {
 	// sequence. It is what a client applies when its stream has a hole.
 	Repaint(id int) ([]byte, error)
 
+	// Replay returns a session's output for a viewer that starts from nothing:
+	// scrollback, screen, modes and everything since. Info().Replay says
+	// whether this host can.
+	Replay(id int) (Replay, error)
+
 	// PlainText returns the screen as text, without escape sequences.
 	PlainText(id int) (string, error)
 

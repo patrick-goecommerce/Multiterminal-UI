@@ -25,6 +25,7 @@ type Ring struct {
 	end    int64
 	wait   chan struct{}
 	closed bool
+	base   *replayBase // what fell out, for Replay; nil without NewReplayRing
 }
 
 // NewRing returns a ring holding at most size bytes. A size of zero keeps no
@@ -44,6 +45,7 @@ func (r *Ring) Write(p []byte) (int, error) {
 		return 0, nil
 	}
 	r.mu.Lock()
+	r.evictLocked(p)
 	if size := len(r.buf); size > 0 {
 		src := p
 		if len(src) > size {
@@ -107,14 +109,22 @@ func (r *Ring) ReadFrom(off int64) (data []byte, next int64, truncated bool) {
 		return nil, r.end, truncated
 	}
 
+	return r.lastLocked(n), r.end, truncated
+}
+
+// lastLocked copies the newest n bytes, n being at most what is held.
+func (r *Ring) lastLocked(n int) []byte {
 	out := make([]byte, n)
+	if n == 0 {
+		return out
+	}
 	size := len(r.buf)
 	idx := (r.w - n + size) % size
 	first := copy(out, r.buf[idx:])
 	if first < n {
 		copy(out[first:], r.buf[:n-first])
 	}
-	return out, r.end, truncated
+	return out
 }
 
 // Wait returns a channel that is closed on the next write or on Close. It is
