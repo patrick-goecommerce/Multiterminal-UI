@@ -107,6 +107,10 @@ export function CreateSession(arg1, arg2, arg3, arg4, arg5) {
   return $Call.ByID(1395065, arg1, arg2, arg3, arg4, arg5);
 }
 
+export function CreateSleepingSession(arg1, arg2, arg3, arg4, arg5) {
+  return $Call.ByID(214584162, arg1, arg2, arg3, arg4, arg5);
+}
+
 export function CreateWorktree(arg1, arg2, arg3) {
   return $Call.ByID(51192822, arg1, arg2, arg3);
 }

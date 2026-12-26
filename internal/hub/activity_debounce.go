@@ -67,7 +67,21 @@ type activityDebouncer struct {
 	// it, showing "läuft · 3 Std 20" on a session two seconds old and then
 	// "fertig · gerade eben" once it settled. Both halves wrong, in exactly
 	// the long-idle case the feature exists for.
-	seeded map[int]Activity
+	seeded map[int]activitySeed
+}
+
+// activitySeed is a restored state and when it began. The start is kept here
+// and not only in began, because a pane restored asleep has a state of its
+// own ("sleeping") until it wakes.
+type activitySeed struct {
+	state Activity
+	at    time.Time
+}
+
+// lifecycleLabel reports a state that says what the pane's process does, not
+// what the agent does.
+func lifecycleLabel(a Activity) bool {
+	return a == ActivitySleeping || a == ActivityResuming
 }
 
 func newActivityDebouncer() *activityDebouncer {
@@ -76,7 +90,7 @@ func newActivityDebouncer() *activityDebouncer {
 		pending:   map[int]Activity{},
 		since:     map[int]time.Time{},
 		began:     map[int]time.Time{},
-		seeded:    map[int]Activity{},
+		seeded:    map[int]activitySeed{},
 	}
 }
 
@@ -112,9 +126,11 @@ func (d *activityDebouncer) confirm(id int, raw Activity, now time.Time) (change
 	}
 
 	d.confirmed[id] = raw
-	seedState, seeded := d.seeded[id]
+	seed, seeded := d.seeded[id]
 	delete(d.seeded, id)
-	if !seeded || seedState != raw {
+	if seeded && seed.state == raw {
+		d.began[id] = seed.at
+	} else {
 		// No seed, or the pane settled on a different state than the one the
 		// seed describes (the CLI-boot "active" above), so that state began
 		// now and the observation time is the honest answer.
@@ -143,7 +159,9 @@ func (d *activityDebouncer) state(id int) (Activity, time.Time) {
 //
 // It also consumes any pending seed: the forced timestamp already wins here,
 // so a later confirm must not treat the session as still seeded and keep
-// stamping began with this stale forced value forever.
+// stamping began with this stale forced value forever. The lifecycle labels
+// are the exception: a pane restored asleep passes through "sleeping" and
+// "resuming" before it can confirm the state its seed describes.
 func (d *activityDebouncer) force(id int, state Activity, now time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -151,7 +169,9 @@ func (d *activityDebouncer) force(id int, state Activity, now time.Time) {
 	d.began[id] = now
 	delete(d.pending, id)
 	delete(d.since, id)
-	delete(d.seeded, id)
+	if !lifecycleLabel(state) {
+		delete(d.seeded, id)
+	}
 }
 
 // seed restores a pane's state-start timestamp after a restart, together with
@@ -170,11 +190,14 @@ func (d *activityDebouncer) seed(id int, state Activity, at time.Time) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.confirmed[id] != "" {
+	switch d.confirmed[id] {
+	case "":
+		d.began[id] = at
+	case ActivitySleeping: // restored asleep; began is the sleep's own start
+	default:
 		return
 	}
-	d.began[id] = at
-	d.seeded[id] = state
+	d.seeded[id] = activitySeed{state: state, at: at}
 }
 
 // forget drops a closed session's debounce state.

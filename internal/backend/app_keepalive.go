@@ -13,16 +13,19 @@ func (a *AppService) firstClaudeSessionID() int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
-	best := -1
+	best, awake := -1, false
 	for id, mode := range a.sessionMode {
 		if !claudeKeepAliveModes[mode] {
 			continue
 		}
-		if !a.hasSession(id) {
+		s, err := a.host.Get(id)
+		if err != nil {
 			continue
 		}
-		if best == -1 || id < best {
-			best = id
+		// A pane without a process cannot take the greeting, so it only counts
+		// while there is no other: it still means "a Claude pane exists".
+		if up := !s.Asleep(); best == -1 || (up && !awake) || (up == awake && id < best) {
+			best, awake = id, up
 		}
 	}
 	return best

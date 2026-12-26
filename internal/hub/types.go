@@ -68,6 +68,10 @@ type CreateSpec struct {
 	// something else started, which over a socket it has no other way of
 	// knowing. Empty means the UI, OriginAgent means another agent.
 	Origin string `json:"origin,omitempty" yaml:"origin,omitempty"`
+	// Asleep creates the session without starting its process; the first Wake
+	// or Resume does that. A restore uses it for the tabs nobody looks at. A
+	// daemon from before it ignores the field and starts the process at once.
+	Asleep bool `json:"asleep,omitempty" yaml:"asleep,omitempty"`
 }
 
 // Origins. An empty origin is a window's own UI, and every other value means
@@ -189,6 +193,10 @@ type SessionSummary struct {
 	// daemon from before it sends a zero record; read the rank with
 	// AttentionRank(State, Seen), which is quiet for the empty state.
 	Attention Attention `json:"attention" yaml:"attention"`
+	// NeverStarted marks a session created asleep that has not run yet. Waking
+	// it means running its launch command as it is: a conversation that never
+	// began cannot be resumed.
+	NeverStarted bool `json:"never_started" yaml:"never_started"`
 }
 
 // Asleep reports whether the session is suspended, or on its way there. A

@@ -142,6 +142,17 @@
 
   function closeContextMenu() {
     ctxMenuVisible = false;
+  // First look at a pane that was restored asleep: start it. One try per pane;
+  // if it fails the pane stays asleep and a click tries again (wakePane). The
+  // real size goes first, so the agent draws its transcript only once.
+  let firstStartTried = false;
+  async function startDormant(rows: number, cols: number) {
+    if (firstStartTried || !pane.dormant) return;
+    firstStartTried = true;
+    try { await App.ResizeSession(pane.sessionId, rows, cols); } catch { /* starts at 24x80 */ }
+    await wakePane();
+  }
+
   }
 
   function handleContextAction(e: CustomEvent<{ action: string }>) {
@@ -453,7 +464,8 @@
         if (!termInstance) return;
         termInstance.fitAddon.fit();
         const dims = termInstance.fitAddon.proposeDimensions();
-        if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
+        if (pane.dormant) void startDormant(dims?.rows ?? 24, dims?.cols ?? 80);
+        else if (dims) App.ResizeSession(pane.sessionId, dims.rows, dims.cols);
       });
 
       termInstance.terminal.attachCustomKeyEventHandler((e: KeyboardEvent) => {

@@ -169,10 +169,11 @@ type SessionInfo struct {
 	ExitCode int    `json:"exitCode"`
 }
 
-// createSession spawns a new PTY session and starts streaming its output
-// to the frontend. Returns the session ID.
+// openSession creates a PTY session and starts streaming its output to the
+// frontend. Returns the session ID. asleep leaves its process unstarted
+// (app_dormant.go).
 // mode must be "shell", "claude", "claude-auto", or "claude-yolo"; it controls env injection.
-func (a *AppService) createSession(argv []string, dir string, rows int, cols int, mode string) int {
+func (a *AppService) openSession(argv []string, dir string, rows int, cols int, mode string, asleep bool) int {
 	// The ID has to exist before the environment can, because part of that
 	// environment names the session: the hook and the statusline shim report
 	// back with MULTITERMINAL_SESSION_ID.
@@ -192,7 +193,7 @@ func (a *AppService) createSession(argv []string, dir string, rows int, cols int
 		cols = 80
 	}
 
-	log.Printf("[CreateSession] id=%d argv=%v dir=%q rows=%d cols=%d mode=%q", id, argv, dir, rows, cols, mode)
+	log.Printf("[CreateSession] id=%d argv=%v dir=%q rows=%d cols=%d mode=%q asleep=%v", id, argv, dir, rows, cols, mode, asleep)
 
 	// Use configured default shell when no command specified
 	if len(argv) == 0 && a.cfg.DefaultShell != "" {
@@ -204,7 +205,7 @@ func (a *AppService) createSession(argv []string, dir string, rows int, cols int
 	env := a.sessionEnv(id, dir, mode)
 
 	spec := hub.CreateSpec{
-		ID: id, Argv: argv, Dir: dir, Rows: rows, Cols: cols, Mode: mode, Env: env,
+		ID: id, Argv: argv, Dir: dir, Rows: rows, Cols: cols, Mode: mode, Env: env, Asleep: asleep,
 	}
 	// The Claude session UUID lives only in the argv the frontend built. Pass
 	// it in so a pane can be resumed even before the first hook event; the

@@ -69,6 +69,8 @@ export function CreateNamedWorktree(arg1:string,arg2:string,arg3:string):Promise
 
 export function CreateSession(arg1:Array<string>,arg2:string,arg3:number,arg4:number,arg5:string):Promise<string>;
 
+export function CreateSleepingSession(arg1:Array<string>,arg2:string,arg3:number,arg4:number,arg5:string):Promise<string>;
+
 export function CreateWorktree(arg1:string,arg2:number,arg3:string):Promise<backend.WorktreeInfo>;
 
 export function DetachTab(arg1:string,arg2:string):Promise<[string, Error]>;

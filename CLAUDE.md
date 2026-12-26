@@ -388,6 +388,15 @@ The pane border **flashes** when Claude changes state:
 - **Green glow** — Claude finished generating (prompt returned)
 - **Yellow pulse** — Claude needs user input (confirmation, Y/n, etc.)
 
+### Restored panes start with their tab
+After a restart only the visible tab's panes start (`lazy_restore`, on by default). The others are
+created with `CreateSpec.Asleep`: the session exists on the host (ID, queue, issue link), the
+process does not, and `SessionSummary.NeverStarted` is true until the first wake.
+- **A never-started session is started, not resumed.** Its wake runs the launch command as it is
+  (`Embedded.Wake`, `resumeSession`): `claude --resume` ends at once on an ID without a transcript.
+- **`Pane.dormant` is what a restart has to save unchanged** (state before the restart, whether the
+  pinned Claude ID was ever used). Any state but "sleeping" clears it, whoever started the process.
+
 ### Focus Layout (opt-in)
 `layout.mode: focus` (Settings → Pane-Anordnung) replaces the grid: the two most recently used
 panes of a tab big, the rest small on the right, and below them everything that waits, from ALL
@@ -430,6 +439,9 @@ max_panes_per_tab: 12
 sidebar_width: 30
 claude_command: claude
 commit_reminder_minutes: 30
+# After a restart, start a tab's panes when it is first opened. false starts
+# all of them at once.
+lazy_restore: true
 # Opt-in: hand the sessions to the mtuid daemon so they survive closing
 # the app. Anything other than "daemon" keeps them in this process.
 session_host: embedded

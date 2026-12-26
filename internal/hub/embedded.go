@@ -58,6 +58,8 @@ type managed struct {
 	startedAt time.Time
 	closing   atomic.Bool // set by Close: the exit that follows is not a failure
 	resumeMu  sync.Mutex  // one Resume at a time, see Resume
+	// neverStarted holds until the first process of an asleep Create runs.
+	neverStarted atomic.Bool
 }
 
 // NewEmbedded returns a Host owning sessions in this process.

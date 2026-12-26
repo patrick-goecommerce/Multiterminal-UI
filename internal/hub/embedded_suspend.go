@@ -92,6 +92,7 @@ func (h *Embedded) Resume(id int, argv []string, dir string, env []string) error
 		}
 		return err
 	}
+	m.neverStarted.Store(false)
 	resumeID := m.sess.ResumeID()
 	log.Printf("[hub] session %d waking up (resume id %s)", id, resumeID)
 	h.emit(EventSessionResumed, SessionResumed{ID: id, ResumeID: resumeID})

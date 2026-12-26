@@ -1,6 +1,7 @@
 import { get } from 'svelte/store';
 import { tabStore } from '../stores/tabs';
 import type { Pane } from '../stores/tabs';
+import { config } from '../stores/config';
 import { INDEX_TO_MODE, MODE_TO_INDEX, buildClaudeArgv, genSessionId } from './claude';
 import type { SessionOpts } from './claude';
 import { resolveMCPConfigPath } from './mcp';
@@ -25,7 +26,13 @@ async function liveSessions(): Promise<any[]> {
   }
 }
 
-/** Restore saved tabs/panes from the backend session file. */
+/**
+ * Restore saved tabs/panes from the backend session file.
+ *
+ * Only the panes of the tab that will be on screen start their process. The
+ * others are created asleep (config.lazy_restore, on unless switched off):
+ * they have a session, but no process until TerminalPane shows them.
+ */
 export async function restoreSession(claudePath: string, codexPath?: string, geminiPath?: string): Promise<boolean> {
   try {
     const saved = await App.LoadTabs();
@@ -36,7 +43,11 @@ export async function restoreSession(claudePath: string, codexPath?: string, gem
     const live = new Set<SessionRef>(alive.map((s: any) => s.id));
     if ((!saved || !saved.tabs || saved.tabs.length === 0) && live.size === 0) return false;
 
-    for (const savedTab of saved.tabs) {
+    const neverStarted = new Set<SessionRef>(alive.filter((s: any) => s.never_started).map((s: any) => s.id));
+    const lazy = get(config).lazy_restore !== false;
+
+    for (const [tabIndex, savedTab] of saved.tabs.entries()) {
+      const startAsleep = lazy && tabIndex !== saved.active_tab;
       // setActive=false: avoid triggering xterm.js creation for each tab during
       // restore. Only the final setActiveTab() call below mounts the active tab.
       const tabId = tabStore.addTab(savedTab.name, savedTab.dir, false);
@@ -77,8 +88,11 @@ export async function restoreSession(claudePath: string, codexPath?: string, gem
         // context (and stay toggle-able to chat). Pin a fresh id if none saved.
         let claudeSessionId = (savedPane as any).claude_session_id || '';
         if (mode.startsWith('claude') && !claudeSessionId) claudeSessionId = genSessionId();
+        // An id pinned for a pane that never ran names no conversation, and
+        // claude --resume ends at once on one it does not know.
+        const newConversation = !(savedPane as any).claude_session_id || !!(savedPane as any).claude_session_new;
         const sessOpts: SessionOpts | undefined = mode.startsWith('claude')
-          ? ((savedPane as any).claude_session_id ? { resumeId: claudeSessionId } : { sessionId: claudeSessionId })
+          ? (newConversation ? { sessionId: claudeSessionId } : { resumeId: claudeSessionId })
           : undefined;
 
         // Worktree panes MUST restore into their worktree, not the tab dir
@@ -125,8 +139,15 @@ export async function restoreSession(claudePath: string, codexPath?: string, gem
               live.delete(liveMatch);
             }
           }
+          // Asleep either way: created so now, or by an earlier window whose
+          // daemon still holds it.
+          let asleep = reattached && neverStarted.has(sessionId);
+          if (asleep) markRestored(sessionId);
           if (!reattached) {
-            sessionId = await App.CreateSession(argv, sessionDir, 24, 80, mode);
+            asleep = startAsleep;
+            sessionId = asleep
+              ? await App.CreateSleepingSession(argv, sessionDir, 24, 80, mode)
+              : await App.CreateSession(argv, sessionDir, 24, 80, mode);
             // A new process replaying its transcript: its first settled
             // state is the old one, not news (lib/restoreSettle.ts).
             markRestored(sessionId);
@@ -162,6 +183,10 @@ export async function restoreSession(claudePath: string, codexPath?: string, gem
             // state is only sent on the next change. Ask for it now that the
             // pane exists, or it shows "startet" until the agent moves.
             if (reattached) App.ResendActivity(sessionId).catch(() => {});
+            if (asleep) {
+              tabStore.setDormant(tabId, paneId, { newConversation, activity: activityState, activitySince });
+              if (!lazy) App.ResumeSession(sessionId).catch((err) => console.error('[restoreSession] start failed:', err));
+            }
             restoredIds[restoredIds.length - 1] = paneId;
             if ((savedPane as any).user_renamed) tabStore.renamePane(tabId, paneId, savedPane.name);
             if ((savedPane as any).auto_name) tabStore.setAutoName(sessionId, (savedPane as any).auto_name, 'llm');
@@ -296,15 +321,18 @@ export function paneToSaved(pane: any) {
     display: pane.display || 'terminal',
     conversation_id: pane.conversationId || '',
     claude_session_id: pane.claudeSessionId || '',
+    claude_session_new: !!(pane.claudeSessionId && pane.dormant?.newConversation),
     mcp_profile: pane.mcpProfile || '',
     user_renamed: pane.userRenamed || false,
     worktree_path: pane.worktreePath || '',
     worktree_branch: pane.branch || '',
     target_branch: pane.targetBranch || '',
-    activity_since: pane.activitySince || 0,
+    // A pane nobody opened since the restart still carries the state from
+    // before it: "sleeping" is about its process, not about the agent.
+    activity_since: (pane.dormant ? pane.dormant.activitySince : pane.activitySince) || 0,
     // Paired with the timestamp: on restore the seed only counts if the pane
     // confirms this same state again (see restoreSession).
-    activity_state: pane.activity || '',
+    activity_state: (pane.dormant ? pane.dormant.activity : pane.activity) || '',
     // Only useful while the session outlives the window, i.e. with the session
     // daemon; the restore checks it against what the host still holds.
     session_id: pane.sessionId || '',

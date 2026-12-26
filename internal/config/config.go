@@ -35,7 +35,10 @@ type Config struct {
 	GeminiEnabled         *bool        `yaml:"gemini_enabled" json:"gemini_enabled"`
 	CommitReminderMinutes int          `yaml:"commit_reminder_minutes" json:"commit_reminder_minutes"`
 	RestoreSession        *bool        `yaml:"restore_session" json:"restore_session"`
-	LoggingEnabled        bool         `yaml:"logging_enabled" json:"logging_enabled"`
+	// LazyRestore: nil/true (default) starts only the visible tab's panes when
+	// the session is restored; the others start when their tab is opened.
+	LazyRestore    *bool `yaml:"lazy_restore" json:"lazy_restore"`
+	LoggingEnabled bool  `yaml:"logging_enabled" json:"logging_enabled"`
 	// AutoBranchOnIssue: true (default) isolates every issue-launched pane in
 	// its own deterministic worktree (CreateIssueWorktree) instead of leaving
 	// it in the main repo's working directory. false disables automatic
@@ -292,6 +295,7 @@ func DefaultConfig() Config {
 		GeminiEnabled:         boolPtr(false),
 		CommitReminderMinutes: 30,
 		RestoreSession:        boolPtr(true),
+		LazyRestore:           boolPtr(true),
 		AutoBranchOnIssue:     boolPtr(true),
 		ForceWorktrees:        boolPtr(false),
 		IssueTracking: IssueTracking{

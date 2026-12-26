@@ -39,6 +39,7 @@ func summarize(id int, m *managed) SessionSummary {
 		HasHookData:   m.sess.HasHookData(),
 		Origin:        m.spec.Origin,
 		Offset:        m.ring.End(),
+		NeverStarted:  m.neverStarted.Load(),
 	}
 }
 

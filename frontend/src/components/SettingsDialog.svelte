@@ -66,6 +66,7 @@
   let layoutMode: string = $config.layout?.mode === 'focus' ? 'focus' : 'grid';
   let sessionDaemonLive = false;
 
+  let lazyRestore = $config.lazy_restore !== false;
   let idleSuspendEnabled = ($config as any).idle_suspend?.enabled ?? true;
   let idleSuspendMinutes = ($config as any).idle_suspend?.timeout_minutes || 30;
   let briefingBigFiles = $config.briefing?.big_diff_files || 15;
@@ -153,6 +154,7 @@
     sessionDaemonWanted = $config.session_host === 'daemon';
     layoutMode = $config.layout?.mode === 'focus' ? 'focus' : 'grid';
     App.UsesSessionDaemon().then((v: boolean) => { sessionDaemonLive = v; }).catch(() => {});
+    lazyRestore = $config.lazy_restore !== false;
     idleSuspendEnabled = ($config as any).idle_suspend?.enabled ?? true;
     idleSuspendMinutes = ($config as any).idle_suspend?.timeout_minutes || 30;
     briefingBigFiles = $config.briefing?.big_diff_files || 15;
@@ -385,6 +387,7 @@
       },
       session_host: sessionDaemonWanted ? 'daemon' : 'embedded',
       layout: { ...($config.layout ?? { float_x: -1, float_y: -1 }), mode: layoutMode },
+      lazy_restore: lazyRestore,
       idle_suspend: {
         enabled: idleSuspendEnabled,
         timeout_minutes: idleSuspendMinutes,
@@ -437,6 +440,7 @@
     audioDoneSound = '';
     audioInputSound = '';
     audioErrorSound = '';
+    lazyRestore = true;
     idleSuspendEnabled = true;
     idleSuspendMinutes = 30;
     briefingBigFiles = 15;
@@ -757,6 +761,18 @@
             Die Sitzungen gehören diesem Fenster und enden mit ihm.
           {/if}
         </p>
+      </div>
+
+      <div class="setting-group">
+        <!-- svelte-ignore a11y-label-has-associated-control -->
+        <label class="setting-label">Panes erst beim Öffnen des Tabs starten</label>
+        <p class="setting-desc">Nach einem Neustart starten nur die Panes des sichtbaren Tabs. Die übrigen schlafen und starten, sobald du ihren Tab öffnest. Aus: alle Panes starten sofort.</p>
+        <div class="toggle-row">
+          <button class="toggle-btn" class:toggle-on={lazyRestore} aria-label="Panes erst beim Öffnen des Tabs starten" on:click={() => lazyRestore = !lazyRestore}>
+            <span class="toggle-knob"></span>
+          </button>
+          <span class="toggle-label">{lazyRestore ? 'Aktiv' : 'Inaktiv'}</span>
+        </div>
       </div>
 
       <div class="setting-group">
