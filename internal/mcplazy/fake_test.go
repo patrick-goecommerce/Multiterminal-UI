@@ -81,4 +81,8 @@ func fakeServer() {
 			_ = out.Encode(errorMessage(m.ID, codeNoMethod, "no"))
 		}
 	}
+	// Plenty of real servers do not notice that their client is gone.
+	if os.Getenv("FAKE_STUBBORN") != "" {
+		time.Sleep(time.Hour)
+	}
 }

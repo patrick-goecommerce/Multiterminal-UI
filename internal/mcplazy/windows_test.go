@@ -48,7 +48,7 @@ func TestPrintArgs(t *testing.T) {
 // The owner of the panes dies without any cleanup. The job object has to take
 // the servers with it.
 func TestCrashLeavesNoServer(t *testing.T) {
-	r := newRig(t, nil)
+	r := newRig(t, map[string]string{"FAKE_STUBBORN": "1"})
 	host := exec.Command(os.Args[0], "-test.run=TestCrashHost$")
 	host.Env = append(os.Environ(), "CRASH_HOME="+r.home, "CRASH_DIR="+r.dir)
 	out, _ := host.StdoutPipe()

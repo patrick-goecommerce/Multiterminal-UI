@@ -257,6 +257,6 @@ func (s *server) close() {
 		st.end()
 	}
 	if c != nil {
-		c.close()
+		c.kill()
 	}
 }

@@ -182,6 +182,9 @@ func (g *Gateway) register(key, dir string, env []string, servers []Server, othe
 // Release ends every server of a pane and forgets it. It returns once the
 // processes are gone, and does nothing for a pane it does not know.
 func (g *Gateway) Release(key string) {
+	if g == nil {
+		return
+	}
 	g.mu.Lock()
 	p := g.panes[key]
 	if p != nil {
@@ -207,6 +210,9 @@ func (p *pane) close() {
 
 // Close ends every pane's servers and the endpoint.
 func (g *Gateway) Close() {
+	if g == nil {
+		return
+	}
 	g.mu.Lock()
 	g.closed = true
 	keys := make([]string, 0, len(g.panes))

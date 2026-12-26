@@ -226,7 +226,7 @@ func TestLongCallIsNotIdle(t *testing.T) {
 }
 
 func TestReleaseLeavesNoProcess(t *testing.T) {
-	r := newRig(t, nil)
+	r := newRig(t, map[string]string{"FAKE_STUBBORN": "1"})
 	a, b := r.launch("s1")["fake"], r.launch("s2")["fake"]
 	callTool(t, a, "ping", nil)
 	callTool(t, b, "ping", nil)

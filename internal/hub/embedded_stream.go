@@ -35,7 +35,6 @@ func (h *Embedded) watchExit(id int, sess *terminal.Session) {
 			return // closed for good while asleep, nothing to report
 		}
 	}
-	h.releaseMCP(id)
 	if !h.isClosing(id) {
 		// The scan skips an exited session, so its last state would freeze
 		// ("active" for a process that finished cleanly). Force a final one.
@@ -51,6 +50,7 @@ func (h *Embedded) watchExit(id int, sess *terminal.Session) {
 		}
 	}
 	h.emit(EventSessionExited, SessionExited{ID: id, ExitCode: sess.GetExitCode()})
+	h.releaseMCP(id) // last: it waits for processes, and the pane should not
 }
 
 // isClosing reports a session that is being closed or already gone. Its exit

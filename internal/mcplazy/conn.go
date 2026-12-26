@@ -245,15 +245,21 @@ func (k *conn) alive() bool {
 	}
 }
 
-// close ends the server and returns once its processes are gone.
-func (k *conn) close() {
+// close lets the server finish and returns once its processes are gone.
+func (k *conn) close() { k.stop(stopGrace) }
+
+// kill ends it at once. A closed pane ends its agent the same way, and
+// whoever closed it is waiting, for instance to remove the worktree.
+func (k *conn) kill() { k.stop(0) }
+
+func (k *conn) stop(grace time.Duration) {
 	// Not under writeMu: a write blocked on a stuck server holds that lock,
 	// and closing the pipe is what frees it.
 	_ = k.stdin.Close()
 	select {
 	case <-k.done:
 		return
-	case <-time.After(stopGrace):
+	case <-time.After(grace):
 	}
 	// The tree goes while its root is still there: taskkill /T follows parent
 	// links and cannot reach children whose parent is already gone.

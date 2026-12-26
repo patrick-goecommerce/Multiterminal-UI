@@ -37,9 +37,6 @@ func (a *AppService) newMCPGateway() *mcplazy.Gateway {
 // its process is gone. The key is new for every process: a chat that restarts
 // can overlap with the one it replaces.
 func (a *AppService) prepareChatMCP(path string, args []string, dir string, env []string) ([]string, func()) {
-	if a.mcpLazy.gw == nil {
-		return args, func() {}
-	}
 	key := fmt.Sprintf("chat%d", a.mcpLazy.chats.Add(1))
 	argv := a.mcpLazy.gw.Prepare(key, append([]string{path}, args...), dir, env)
 	return argv[1:], func() { a.mcpLazy.gw.Release(key) }

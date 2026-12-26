@@ -13,8 +13,11 @@ import (
 //
 // It never fails: whatever goes wrong, the command line comes back unchanged
 // and Claude Code starts its servers itself, as it always did. An earlier
-// registration under the same key is ended first.
+// registration under the same key is ended first. A nil Gateway changes nothing.
 func (g *Gateway) Prepare(key string, argv []string, dir string, env []string) []string {
+	if g == nil {
+		return argv
+	}
 	g.Release(key)
 	set := g.settings()
 	if set.AlwaysEager || dir == "" || g.dir == "" {

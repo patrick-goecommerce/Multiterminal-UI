@@ -34,12 +34,13 @@ func (h *Embedded) Suspend(id int) error {
 	if !m.sess.TrySuspend() {
 		return ErrNotIdle
 	}
-	go h.completeSuspend(id, m.sess)
+	go h.completeSuspend(id, m)
 	return nil
 }
 
 // completeSuspend runs the kill outside every lock and finalises the suspend.
-func (h *Embedded) completeSuspend(id int, sess *terminal.Session) {
+func (h *Embedded) completeSuspend(id int, m *managed) {
+	sess := m.sess
 	// The read loop flags any chunk that arrived after arming. Killing a pane
 	// that just woke up would destroy work in flight.
 	if sess.SuspendAborted() {
@@ -54,11 +55,18 @@ func (h *Embedded) completeSuspend(id int, sess *terminal.Session) {
 	if h.killTree != nil {
 		h.killTree(sess.Pid())
 	}
-	if !sess.FinishSuspend() {
+	// Held until the MCP servers are gone: a wake in between would register new
+	// ones under the same session, and the cleanup would take those.
+	m.resumeMu.Lock()
+	asleep := sess.FinishSuspend()
+	if asleep {
+		h.releaseMCP(id)
+	}
+	m.resumeMu.Unlock()
+	if !asleep {
 		log.Printf("[hub] session %d: FinishSuspend found no armed suspend", id)
 		return
 	}
-	h.releaseMCP(id)
 	log.Printf("[hub] session %d asleep (resume id %s)", id, sess.ResumeID())
 	h.emit(EventSessionSuspended, SessionSuspended{ID: id, ResumeID: sess.ResumeID()})
 }

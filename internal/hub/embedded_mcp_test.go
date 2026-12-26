@@ -18,6 +18,8 @@ type mcpRecorder struct {
 	calls []string
 	env   []string
 	argv  func(argv []string) []string
+	// slowRelease stands for servers that take a moment to end.
+	slowRelease time.Duration
 }
 
 func (r *mcpRecorder) PrepareSession(id int, mode string, argv []string, dir string, env []string) []string {
@@ -32,6 +34,7 @@ func (r *mcpRecorder) PrepareSession(id int, mode string, argv []string, dir str
 }
 
 func (r *mcpRecorder) ReleaseSession(id int) {
+	time.Sleep(r.slowRelease)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, fmt.Sprintf("release %d", id))
@@ -89,7 +92,8 @@ func TestMCP_CloseReleases(t *testing.T) {
 }
 
 func TestMCP_SuspendReleasesAndOneWakePrepares(t *testing.T) {
-	rec := &mcpRecorder{}
+	// Slow enough for the other wakes to arrive in the middle of it.
+	rec := &mcpRecorder{argv: func(argv []string) []string { time.Sleep(200 * time.Millisecond); return argv }}
 	h := NewEmbedded(Options{MCP: rec})
 	t.Cleanup(h.Release)
 	sess := terminal.NewSession(5, 24, 80)
@@ -120,5 +124,31 @@ func TestMCP_SuspendReleasesAndOneWakePrepares(t *testing.T) {
 	}
 	if prepared != 1 || len(started) != 1 {
 		t.Fatalf("three wakes prepared %d times and started %d processes", prepared, len(started))
+	}
+}
+
+// A click can arrive while the pane is still falling asleep. Cleaning up after
+// the old process must not take the servers of the new one.
+func TestMCP_WakeDuringSuspendKeepsItsServers(t *testing.T) {
+	rec := &mcpRecorder{slowRelease: 300 * time.Millisecond}
+	h := NewEmbedded(Options{MCP: rec})
+	t.Cleanup(h.Release)
+	sess := terminal.NewSession(5, 24, 80)
+	sess.SetSpawnForTest(func([]string, string, []string) error { return nil })
+	sess.SetResumeID("conv")
+	sess.Activity = terminal.ActivityDone
+	h.AdoptForTest(5, sess)
+	if err := h.Suspend(5); err != nil {
+		t.Fatal(err)
+	}
+	for !sess.IsSuspended() {
+		time.Sleep(time.Millisecond)
+	}
+	if err := h.Resume(5, []string{"claude"}, "", nil); err != nil {
+		t.Fatal(err)
+	}
+	rec.waitFor(t, "release 5")
+	if calls := rec.list(); !strings.HasPrefix(calls[len(calls)-1], "prepare") {
+		t.Fatalf("the woken pane lost its servers: %v", calls)
 	}
 }
