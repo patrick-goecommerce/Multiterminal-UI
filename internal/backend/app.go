@@ -5,6 +5,7 @@ package backend
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -238,10 +239,6 @@ func (a *AppService) openSession(argv []string, dir string, rows int, cols int, 
 
 // writeToSession sends raw input data (base64-encoded) to a session's PTY.
 func (a *AppService) writeToSession(id int, b64data string) {
-	summary, err := a.host.Get(id)
-	if err != nil {
-		return
-	}
 	data, err := base64.StdEncoding.DecodeString(b64data)
 	if err != nil {
 		return
@@ -251,12 +248,17 @@ func (a *AppService) writeToSession(id int, b64data string) {
 	// the user gesture that means "I want this back" (design D7). The keystroke
 	// that triggered the wake is dropped on purpose; replaying it into a Claude
 	// TUI that is still replaying its transcript would land somewhere random.
-	if summary.Asleep() {
+	//
+	// A failed lookup says nothing about the pane: in daemon mode it is a
+	// request that can time out, and the key must not be lost with it.
+	if summary, err := a.host.Get(id); err == nil && summary.Asleep() {
 		log.Printf("[suspend] session %d: input received while asleep — waking up", id)
 		a.wakeSession(id)
 		return
 	}
-	_ = a.host.Write(id, data)
+	if err := a.host.Write(id, data); err != nil && !errors.Is(err, hub.ErrNoSession) {
+		log.Printf("[writeToSession] session %d: %d bytes lost: %v", id, len(data), err)
+	}
 }
 
 // resizeSession updates the PTY and screen buffer dimensions.

@@ -34,10 +34,11 @@
     if (e.key === 'Escape') handleDismiss();
     if (e.key === 'Enter' && options.length === 0) handleCustom();
     // Quick answer shortcuts
-    if (e.key === 'y' && options.includes('y')) handleAnswer('y');
-    if (e.key === 'Y' && options.includes('Y')) handleAnswer('Y');
-    if (e.key === 'n' && options.includes('n')) handleAnswer('n');
-    if (e.key === 'N' && options.includes('N')) handleAnswer('N');
+    if (/^[yn]$/i.test(e.key)) {
+      // As typed if there is such an option, else the other case (Caps Lock).
+      const answer = options.find((o) => o === e.key) ?? options.find((o) => o.toLowerCase() === e.key.toLowerCase());
+      if (answer) handleAnswer(answer);
+    }
   }
 </script>
 
