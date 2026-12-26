@@ -138,7 +138,7 @@ const en = {
     errorSound: 'Error sound',
     preview: 'Preview',
     keepAlive: 'Session Keep-Alive',
-    keepAliveDesc: 'Automatically sends a message to Claude when the token window expires. Changes take effect on next start.',
+    keepAliveDesc: 'Opens a Claude pane on start if none is running, and sends Claude a message after the start and after every longer silence. Each message uses quota. Off by default.',
     keepAliveInterval: 'Interval (minutes)',
     keepAliveMessage: 'Message',
     statusLine: 'Claude Status Line',

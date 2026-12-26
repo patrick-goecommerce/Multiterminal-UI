@@ -2,6 +2,7 @@ package backend
 
 import (
 	"testing"
+	"time"
 
 	"github.com/patrick-goecommerce/Multiterminal-UI/internal/config"
 	"github.com/patrick-goecommerce/Multiterminal-UI/internal/hub"
@@ -62,5 +63,25 @@ func TestBriefingPolicyFromConfig(t *testing.T) {
 	want := hub.BriefingPolicy{BigDiffFiles: 20, BigDiffLines: 800, CIWatch: false}
 	if got := a.briefingPolicy(); got != want {
 		t.Fatalf("briefingPolicy() = %+v, want %+v", got, want)
+	}
+}
+
+// The window's host reads the policy per tick: the settings dialog switches the
+// keep-alive on and off without a restart, and nothing set means off.
+func TestKeepAlivePolicyFollowsTheSetting(t *testing.T) {
+	a := newTestAgentControlService()
+	if p := a.keepAlivePolicy(); p.Every != 0 || p.Message != "" {
+		t.Errorf("default policy = %+v, want off", p)
+	}
+	on, off := true, false
+	a.cfg.KeepAlive.Enabled = &on
+	if p := a.keepAlivePolicy(); p.Every != time.Hour || p.Message != "Hi!" {
+		t.Errorf("switched on: policy = %+v, want 1h and the message", p)
+	}
+	for name, v := range map[string]*bool{"false": &off, "nil": nil} {
+		a.cfg.KeepAlive.Enabled = v
+		if p := a.keepAlivePolicy(); p.Every != 0 || p.Message != "" {
+			t.Errorf("%s: policy = %+v, want off", name, p)
+		}
 	}
 }

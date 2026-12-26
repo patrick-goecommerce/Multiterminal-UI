@@ -138,6 +138,11 @@ func safeToNudge(s SessionSummary) bool {
 // in the same write as the text.
 func (h *Embedded) sendKeepAlive(id int) {
 	policy := h.keepAlive()
+	// Switched off since keepAliveTarget looked: without a message, nudge would
+	// still submit a bare Return.
+	if policy.off() {
+		return
+	}
 	if err := h.nudge(id, policy.Message); err != nil {
 		log.Printf("[keepalive] session %d: %v", id, err)
 		return

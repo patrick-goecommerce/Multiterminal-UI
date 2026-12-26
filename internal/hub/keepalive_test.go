@@ -218,6 +218,20 @@ func TestKeepAlive_SendingMarksTheSession(t *testing.T) {
 	}
 }
 
+// The policy is read again when it is time to type. Switched off in between, it
+// has no message left, and typing nothing would still submit a Return.
+func TestKeepAlive_SwitchedOffBeforeSendingTypesNothing(t *testing.T) {
+	h := policyFor(t, KeepAlive{})
+	id, err := h.Create(CreateSpec{Argv: sleepArgv(), Dir: sessionDir(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.sendKeepAlive(id)
+	if nudged(h, id) {
+		t.Error("nudged a session after the keep-alive was switched off")
+	}
+}
+
 func nudged(h *Embedded, id int) bool {
 	h.attention.mu.Lock()
 	defer h.attention.mu.Unlock()
