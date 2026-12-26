@@ -43,9 +43,13 @@ export const Events = {
   },
 };
 
+// Captured before main.ts replaces window.open: the replacement forwards to
+// Browser.OpenURL, so calling it from here would go in a circle.
+const nativeOpen = window.open?.bind(window);
+
 export const Browser = {
   OpenURL(url: string): void {
-    window.open(url, '_blank');
+    nativeOpen?.(url, '_blank');
   },
 };
 

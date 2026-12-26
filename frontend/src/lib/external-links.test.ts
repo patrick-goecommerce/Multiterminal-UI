@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const { browserOpenURL } = vi.hoisted(() => ({ browserOpenURL: vi.fn() }));
 vi.mock('../../wailsjs/runtime/runtime', () => ({ BrowserOpenURL: browserOpenURL }));
 
-import { openExternal, isExternalUrl, installExternalLinkInterceptor } from './external-links';
+import { openExternal, isExternalUrl, installExternalLinkInterceptor, installWindowOpenGuard } from './external-links';
 
 let uninstall: (() => void) | null = null;
 
@@ -159,6 +159,48 @@ describe('installExternalLinkInterceptor', () => {
     expect(evt.defaultPrevented).toBe(false);
   });
 
+  // The native WebView2 menu offers "open link in new window", which the CSP
+  // sandbox does not cover — so links get no native menu at all.
+  it.each(['https://example.com/menu', '/some/route', '#anchor'])(
+    'suppresses the native context menu on the link %s without opening it',
+    (href) => {
+      uninstall = installExternalLinkInterceptor();
+
+      const evt = clickOn(anchor(href), 'contextmenu', 2);
+
+      expect(evt.defaultPrevented).toBe(true);
+      expect(browserOpenURL).not.toHaveBeenCalled();
+    },
+  );
+
+  it('suppresses the menu on nested elements, even if the link stops propagation', () => {
+    uninstall = installExternalLinkInterceptor();
+    const a = anchor('https://example.com/menu-nested', '<span><b>deep</b></span>');
+    a.addEventListener('contextmenu', (e) => e.stopPropagation());
+
+    const evt = clickOn(a.querySelector('b')!, 'contextmenu', 2);
+
+    expect(evt.defaultPrevented).toBe(true);
+  });
+
+  it.each(['input', 'textarea', 'p'])('keeps the native context menu on <%s>', (tag) => {
+    uninstall = installExternalLinkInterceptor();
+    const el = document.body.appendChild(document.createElement(tag));
+
+    const evt = clickOn(el, 'contextmenu', 2);
+
+    expect(evt.defaultPrevented).toBe(false);
+  });
+
+  it('leaves the context menu alone once uninstalled', () => {
+    const stop = installExternalLinkInterceptor();
+    stop();
+
+    const evt = clickOn(anchor('https://example.com/menu-off'), 'contextmenu', 2);
+
+    expect(evt.defaultPrevented).toBe(false);
+  });
+
   it('stops intercepting once uninstalled', () => {
     const stop = installExternalLinkInterceptor();
     stop();
@@ -167,5 +209,53 @@ describe('installExternalLinkInterceptor', () => {
     clickOn(a);
 
     expect(browserOpenURL).not.toHaveBeenCalled();
+  });
+});
+
+describe('installWindowOpenGuard', () => {
+  let restore: (() => void) | null = null;
+  const native = vi.fn();
+  let original: typeof window.open;
+
+  beforeEach(() => {
+    original = window.open;
+    native.mockClear();
+    window.open = native;
+    restore = installWindowOpenGuard();
+  });
+
+  afterEach(() => {
+    restore?.();
+    window.open = original;
+  });
+
+  it('hands an external URL to the default browser exactly once and returns null', () => {
+    const result = window.open('https://example.com/window-open', '_blank');
+
+    expect(result).toBeNull();
+    expect(browserOpenURL).toHaveBeenCalledTimes(1);
+    expect(browserOpenURL).toHaveBeenCalledWith('https://example.com/window-open');
+    expect(native).not.toHaveBeenCalled();
+  });
+
+  it('accepts a URL object', () => {
+    window.open(new URL('https://example.com/url-object'));
+
+    expect(browserOpenURL).toHaveBeenCalledWith('https://example.com/url-object');
+  });
+
+  it.each(['javascript:alert(1)', 'file:///C:/secret.txt', 'about:blank', '/relative', '', undefined])(
+    'drops %s without opening anything',
+    (url) => {
+      expect(window.open(url)).toBeNull();
+      expect(browserOpenURL).not.toHaveBeenCalled();
+      expect(native).not.toHaveBeenCalled();
+    },
+  );
+
+  it('restores the previous window.open on uninstall', () => {
+    restore?.();
+    restore = null;
+    expect(window.open).toBe(native);
   });
 });

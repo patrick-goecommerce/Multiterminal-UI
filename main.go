@@ -17,6 +17,7 @@ import (
 	"github.com/patrick-goecommerce/Multiterminal-UI/internal/backend"
 	"github.com/patrick-goecommerce/Multiterminal-UI/internal/config"
 	"github.com/patrick-goecommerce/Multiterminal-UI/internal/discovery"
+	"github.com/patrick-goecommerce/Multiterminal-UI/internal/webguard"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -82,7 +83,7 @@ func main() {
 	app := application.New(application.Options{
 		Name: "Multiterminal",
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler: webguard.NoNewWindows(application.AssetFileServerFS(assets)),
 		},
 		// One GUI per logon session. A second start used to be a whole second
 		// app: in embedded mode its host is empty, so the restore launched a
