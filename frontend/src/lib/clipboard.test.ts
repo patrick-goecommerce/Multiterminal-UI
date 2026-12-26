@@ -14,8 +14,9 @@ vi.mock('../../wailsjs/runtime/runtime', () => ({
   ClipboardSetText: clipboardSet,
 }));
 
-import { pasteToSession, copySelection, writeTextToSession, writeClipboard, decodeOsc52, registerOsc52Handler } from './clipboard';
+import { pasteToSession, copySelection, writeClipboard, decodeOsc52, registerOsc52Handler } from './clipboard';
 import { encodeForPty } from './claude';
+import { sendToSession } from './session-input';
 
 // The WebView2-native clipboard API is the preferred write path; jsdom has no
 // real one, so install a controllable stub.
@@ -235,9 +236,9 @@ describe('registerOsc52Handler (PTY-issued OSC 52 -> real clipboard)', () => {
   });
 });
 
-describe('writeTextToSession (programmatic inject)', () => {
+describe('sendToSession (programmatic inject)', () => {
   it('encodes text so the backend decodes it unchanged', () => {
-    writeTextToSession('h1:3', 'echo "Grüße 🚀"\n');
+    void sendToSession('h1:3', 'echo "Grüße 🚀"\n');
     expect(writeToSession).toHaveBeenCalledTimes(1);
     expect(writeToSession.mock.calls[0][0]).toBe('h1:3');
     expect(decodeAsBackend(lastSent())).toBe('echo "Grüße 🚀"\n');

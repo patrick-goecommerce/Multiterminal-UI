@@ -1,6 +1,5 @@
 import { ClipboardGetText, ClipboardSetText } from '../../wailsjs/runtime/runtime';
-import { encodeForPty } from './claude';
-import * as App from '../../wailsjs/go/backend/App';
+import { sendToSession } from './session-input';
 import type { Terminal } from '@xterm/xterm';
 import type { SessionRef } from './sessionRef';
 
@@ -68,7 +67,7 @@ export async function readClipboard(): Promise<string> {
 export async function pasteToSession(sessionId: SessionRef, terminal: Terminal | null = null, clipboard: Promise<string> = readClipboard()): Promise<void> {
   try {
     const text = await clipboard;
-    if (text) await App.WriteToSession(sessionId, encodeForPty(bracketForPaste(text, terminal)));
+    if (text) await sendToSession(sessionId, bracketForPaste(text, terminal));
   } catch (err) {
     console.error('[clipboard] paste failed:', err);
   }
@@ -82,11 +81,6 @@ export async function copySelection(terminal: Terminal): Promise<boolean> {
   const ok = await writeClipboard(terminal.getSelection());
   if (ok) terminal.clearSelection();
   return ok;
-}
-
-/** Encode and write arbitrary text to a PTY session. */
-export function writeTextToSession(sessionId: SessionRef, text: string): Promise<void> {
-  return App.WriteToSession(sessionId, encodeForPty(text));
 }
 
 /** Decode an OSC 52 handler payload ("<selection>;<base64-or-?>") into text.

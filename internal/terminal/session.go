@@ -39,6 +39,9 @@ type Session struct {
 
 	p   gopty.Pty  // cross-platform PTY (Unix PTY or Windows ConPTY)
 	cmd *gopty.Cmd // the spawned child process
+	// inputMu lets one Write at a time into p. It comes and goes with p
+	// (setPty): a write stuck in a dead process must not block its successor.
+	inputMu *sync.Mutex
 	// cmdExited is set once cmd has been waited on. Its PID is then free for
 	// the OS to hand out again, so Pid stops reporting it.
 	cmdExited bool
@@ -137,9 +140,12 @@ func (s *Session) Start(argv []string, dir string, env []string) error {
 // decodes pipe input to UTF-16, and a multi-byte sequence split across a
 // write boundary can be corrupted. utf8SafeChunkLen guarantees no rune
 // straddles a write.
+//
+// Writes do not mix: a paste takes several chunks, and what another caller
+// sends meanwhile (the queue, the MCP server, a second window) waits for it.
 func (s *Session) Write(p []byte) (int, error) {
 	s.mu.Lock()
-	pty := s.p
+	pty, inputMu := s.p, s.inputMu
 	suspended := s.Status == StatusSuspended
 	s.mu.Unlock()
 	// A suspended session has no PTY on purpose. Report that explicitly instead
@@ -151,6 +157,8 @@ func (s *Session) Write(p []byte) (int, error) {
 	if pty == nil {
 		return 0, io.ErrClosedPipe
 	}
+	inputMu.Lock()
+	defer inputMu.Unlock()
 
 	const chunkSize = 4096
 	total := 0
@@ -164,6 +172,13 @@ func (s *Session) Write(p []byte) (int, error) {
 		p = p[n:]
 	}
 	return total, nil
+}
+
+// setPty makes p the PTY of the current process generation. The caller holds
+// s.mu.
+func (s *Session) setPty(p gopty.Pty) {
+	s.p = p
+	s.inputMu = new(sync.Mutex)
 }
 
 // utf8SafeChunkLen returns a chunk length (1..=max) that does not split a

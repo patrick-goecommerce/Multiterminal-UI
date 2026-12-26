@@ -33,3 +33,29 @@ describe('Ctrl+Shift+J', () => {
     expect(cb.onNextWaiting).not.toHaveBeenCalled();
   });
 });
+
+// Caps Lock turns the letter an event reports around: Ctrl+T arrives as "T",
+// Ctrl+Shift+H as "h".
+describe('Caps Lock', () => {
+  const capsKey = (letter: string, shiftKey: boolean) => new KeyboardEvent('keydown', {
+    key: shiftKey ? letter.toLowerCase() : letter.toUpperCase(), ctrlKey: true, shiftKey, modifierCapsLock: true, cancelable: true,
+  });
+
+  it.each([
+    ['n', false, 'onNewPane'], ['t', false, 'onNewTab'], ['w', false, 'onCloseTab'], ['b', false, 'onToggleSidebar'],
+    ['z', false, 'onToggleMaximize'], ['i', false, 'onOpenIssues'], ['h', true, 'onToggleDashboard'],
+    ['s', true, 'onOpenSkills'], ['j', true, 'onNextWaiting'], ['k', true, 'onBackFromWaiting'],
+  ] as const)('does not change what Ctrl+%s (Shift: %s) does', (letter, shift, name) => {
+    const cb = { ...callbacks(), onToggleDashboard: vi.fn(), onOpenSkills: vi.fn() };
+    const e = capsKey(letter, shift);
+    createGlobalKeyHandler(cb)(e);
+    expect(cb[name]).toHaveBeenCalledTimes(1);
+    expect(e.defaultPrevented).toBe(true);
+  });
+
+  it.each(['n', 't', 'w', 'b', 'z', 'i'])('does not turn Ctrl+Shift+%s into the shortcut without Shift', (letter) => {
+    const cb = callbacks();
+    createGlobalKeyHandler(cb)(capsKey(letter, true));
+    for (const fn of Object.values(cb)) if (vi.isMockFunction(fn)) expect(fn).not.toHaveBeenCalled();
+  });
+});

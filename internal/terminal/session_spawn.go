@@ -71,7 +71,7 @@ func (s *Session) spawnLocked(argv []string, dir string, env []string) error {
 		return err
 	}
 
-	s.p = p
+	s.setPty(p)
 	s.cmd = cmd
 	s.cmdExited = false
 	// Into a job right away, so the tree can still be ended if this process
