@@ -64,10 +64,21 @@ export function installExternalLinkInterceptor(root: Document = document): () =>
     openExternal(href);
   };
 
+  // The native WebView2 menu offers "open link in new window". That command runs
+  // in the browser process, past the CSP sandbox, so links get no native menu.
+  // Everything else keeps it (copy and paste in text fields).
+  const suppressLinkMenu = (event: Event) => {
+    if (event.target instanceof Element && event.target.closest('a[href]')) {
+      event.preventDefault();
+    }
+  };
+
+  root.addEventListener('contextmenu', suppressLinkMenu, true);
   for (const type of INTERCEPTED_EVENTS) {
     root.addEventListener(type, handle, true);
   }
   return () => {
+    root.removeEventListener('contextmenu', suppressLinkMenu, true);
     for (const type of INTERCEPTED_EVENTS) {
       root.removeEventListener(type, handle, true);
     }

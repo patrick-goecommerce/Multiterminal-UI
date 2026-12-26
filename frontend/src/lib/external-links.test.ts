@@ -159,6 +159,48 @@ describe('installExternalLinkInterceptor', () => {
     expect(evt.defaultPrevented).toBe(false);
   });
 
+  // The native WebView2 menu offers "open link in new window", which the CSP
+  // sandbox does not cover — so links get no native menu at all.
+  it.each(['https://example.com/menu', '/some/route', '#anchor'])(
+    'suppresses the native context menu on the link %s without opening it',
+    (href) => {
+      uninstall = installExternalLinkInterceptor();
+
+      const evt = clickOn(anchor(href), 'contextmenu', 2);
+
+      expect(evt.defaultPrevented).toBe(true);
+      expect(browserOpenURL).not.toHaveBeenCalled();
+    },
+  );
+
+  it('suppresses the menu on nested elements, even if the link stops propagation', () => {
+    uninstall = installExternalLinkInterceptor();
+    const a = anchor('https://example.com/menu-nested', '<span><b>deep</b></span>');
+    a.addEventListener('contextmenu', (e) => e.stopPropagation());
+
+    const evt = clickOn(a.querySelector('b')!, 'contextmenu', 2);
+
+    expect(evt.defaultPrevented).toBe(true);
+  });
+
+  it.each(['input', 'textarea', 'p'])('keeps the native context menu on <%s>', (tag) => {
+    uninstall = installExternalLinkInterceptor();
+    const el = document.body.appendChild(document.createElement(tag));
+
+    const evt = clickOn(el, 'contextmenu', 2);
+
+    expect(evt.defaultPrevented).toBe(false);
+  });
+
+  it('leaves the context menu alone once uninstalled', () => {
+    const stop = installExternalLinkInterceptor();
+    stop();
+
+    const evt = clickOn(anchor('https://example.com/menu-off'), 'contextmenu', 2);
+
+    expect(evt.defaultPrevented).toBe(false);
+  });
+
   it('stops intercepting once uninstalled', () => {
     const stop = installExternalLinkInterceptor();
     stop();
