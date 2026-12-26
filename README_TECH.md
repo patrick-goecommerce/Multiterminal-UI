@@ -131,6 +131,11 @@ mcp_server:
   enabled: true
   port: 51533                            # 127.0.0.1 only, no auth — see README.md "Agent Delegation"
 
+# A Claude pane's own MCP servers start on the first tool call and end after 10 idle minutes
+mcp_start:
+  always_eager: false                    # true = Claude Code starts all of them with the pane
+  eager_servers: []                      # names of servers to start right away, e.g. [playwright]
+
 # Speech-to-text (voice dictation)
 stt:
   provider: cloud-whisper                # cloud-whisper, whisper-cpp, parakeet

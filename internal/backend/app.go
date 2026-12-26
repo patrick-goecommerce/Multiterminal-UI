@@ -61,6 +61,7 @@ type AppService struct {
 	resolvedGeminiPath string
 	geminiDetected     bool
 	mcpServerPort      int           // port for the agent-control MCP server
+	mcpLazy            lazyMCP       // MCP servers on demand, see app_mcp_lazy.go
 	focusToken         string        // token a focus request must present (see app_notify.go)
 	bindWarnings       []BindWarning // listeners that failed to start, surfaced via CheckHealth
 	bindWarningsMu     sync.Mutex
@@ -106,6 +107,7 @@ func NewAppService(app *application.App, cfg config.Config, safeMode bool) *AppS
 		winMgr:        newWindowManager(app),
 		safeMode:      safeMode,
 	}
+	svc.mcpLazy.gw = svc.newMCPGateway()
 	svc.host = svc.newSessionHost()
 	if safeMode {
 		svc.sessionBackup = config.LoadSession() // may be nil — that's fine

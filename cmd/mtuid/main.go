@@ -102,6 +102,8 @@ func run(args []string) int {
 	// what breaks that circle; every reference below runs after construction.
 	var srv *hub.Server
 	var host *hub.Embedded
+	mcpServers := newMCPGateway()
+	defer mcpServers.Close()
 	host = hub.NewEmbedded(hub.Options{
 		HubID:     hubID,
 		Version:   Version,
@@ -133,6 +135,8 @@ func run(args []string) int {
 		Briefing:  briefingPolicy,
 		// CI turns red while no window is open; the watcher only reads.
 		GH: hub.ExecGH,
+		// A pane's MCP servers are children of whoever owns the pane.
+		MCP: mcpServers,
 		Sink: hub.SinkFunc(func(name string, payload any) {
 			srv.Sink().Emit(name, payload)
 		}),

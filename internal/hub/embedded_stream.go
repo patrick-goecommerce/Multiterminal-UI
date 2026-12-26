@@ -50,6 +50,7 @@ func (h *Embedded) watchExit(id int, sess *terminal.Session) {
 		}
 	}
 	h.emit(EventSessionExited, SessionExited{ID: id, ExitCode: sess.GetExitCode()})
+	h.releaseMCP(id) // last: it waits for processes, and the pane should not
 }
 
 // isClosing reports a session that is being closed or already gone. Its exit

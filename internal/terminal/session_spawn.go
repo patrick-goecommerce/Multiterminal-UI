@@ -91,6 +91,10 @@ func (s *Session) spawnLocked(argv []string, dir string, env []string) error {
 	return nil
 }
 
+// SessionEnv is the complete environment a session started with env gets, for
+// processes that run on a session's behalf outside its PTY.
+func SessionEnv(env []string) []string { return buildEnv(env) }
+
 // buildEnv assembles the child environment: the parent's, minus variables that
 // would keep Claude Code from starting, plus our own.
 func buildEnv(env []string) []string {

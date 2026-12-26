@@ -117,9 +117,17 @@ func (a *AppService) startChatProcess(conv Conversation, resumeID string) (*Chat
 	}
 	args := buildChatArgs(conv.Model, conv.PermissionMode, resumeID)
 	args = append(args, a.mcpProfileArgs(scope, a.chatMCPProfile(conv))...)
+	env := filterEnv(os.Environ(), "CLAUDECODE")
+	args, releaseMCP := a.prepareChatMCP(path, args, scope, env)
+	started := false
+	defer func() {
+		if !started {
+			releaseMCP()
+		}
+	}()
 	cmd := wrapChatCmd(path, args)
 	cmd.Dir = scope
-	cmd.Env = filterEnv(os.Environ(), "CLAUDECODE")
+	cmd.Env = env
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -136,6 +144,7 @@ func (a *AppService) startChatProcess(conv Conversation, resumeID string) (*Chat
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
+	started = true
 	sess := &ChatSession{ConvID: convID, Scope: scope, cmd: cmd, stdin: stdin, resumeID: resumeID}
 
 	// Drain stderr so the process never blocks on a full pipe, and keep a tail
@@ -158,6 +167,7 @@ func (a *AppService) startChatProcess(conv Conversation, resumeID string) (*Chat
 			}
 		})
 		waitErr := sess.wait()
+		releaseMCP()
 		// A read/exit error after an intentional Close (e.g. terminal⇄chat
 		// toggle) is expected teardown noise, not a fault.
 		if sess.isClosed() {

@@ -56,7 +56,10 @@ func (h *Embedded) Create(spec CreateSpec) (int, error) {
 	if spec.ResumeID != "" {
 		sess.SetResumeID(spec.ResumeID)
 	}
-	if err := sess.Start(spec.Argv, spec.Dir, spec.Env); err != nil {
+	// The spec keeps the caller's argv: a wake builds its command line from
+	// it, and the MCP part is only good for this one process.
+	if err := sess.Start(h.prepareMCP(id, spec, spec.Argv, spec.Env), spec.Dir, spec.Env); err != nil {
+		h.releaseMCP(id)
 		return 0, fmt.Errorf("hub: start session %d: %w", id, err)
 	}
 	m := &managed{
@@ -70,6 +73,7 @@ func (h *Embedded) Create(spec CreateSpec) (int, error) {
 	if h.closed {
 		h.mu.Unlock()
 		sess.Close()
+		h.releaseMCP(id)
 		return 0, ErrClosed
 	}
 	h.sessions[id] = m

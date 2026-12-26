@@ -108,6 +108,12 @@ export interface MCPServerConfig {
   port: number;
 }
 
+/** Local MCP servers start on demand; these are the exceptions. */
+export interface MCPStartConfig {
+  always_eager: boolean;
+  eager_servers: string[];
+}
+
 /** Pane arrangement. mode is 'grid' (default) or 'focus'; float_x/float_y are
  *  where the focus mode's floating window was dragged to, negative = never. */
 export interface LayoutConfig {
@@ -162,6 +168,7 @@ export interface AppConfig {
   stt: STTConfig;
   auto_naming: AutoNamingConfig;
   mcp_server: MCPServerConfig;
+  mcp_start: MCPStartConfig;
   idle_suspend: IdleSuspendConfig;
   update_channel: string;
   auto_update_check_minutes: number;
@@ -282,6 +289,7 @@ export const config = writable<AppConfig>({
   },
   auto_naming: { model: '' },
   mcp_server: { port: 0 },
+  mcp_start: { always_eager: false, eager_servers: [] },
   idle_suspend: { timeout_minutes: 0 },
   update_channel: '',
   auto_update_check_minutes: 0,

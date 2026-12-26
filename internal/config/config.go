@@ -74,6 +74,8 @@ type Config struct {
 	STT               STTSettings          `yaml:"stt" json:"stt"`
 	AutoNaming        AutoNamingSettings   `yaml:"auto_naming" json:"auto_naming"`
 	MCPServer         MCPServerSettings    `yaml:"mcp_server" json:"mcp_server"`
+	// MCPStart: a pane's local MCP servers start on demand (see mcp_start.go).
+	MCPStart MCPStartSettings `yaml:"mcp_start" json:"mcp_start"`
 	// IdleSuspend releases the process tree of long-idle panes (see IdleSuspendSettings).
 	IdleSuspend IdleSuspendSettings `yaml:"idle_suspend" json:"idle_suspend"`
 	// SessionHost decides who owns the terminal sessions: "embedded" (default)
@@ -663,6 +665,7 @@ func Load() Config {
 	}
 
 	normalizeMCPProfiles(&cfg)
+	normalizeMCPStart(&cfg.MCPStart)
 
 	return cfg
 }

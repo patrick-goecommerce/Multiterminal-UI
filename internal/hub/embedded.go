@@ -40,6 +40,7 @@ type Embedded struct {
 	keepAliveFn func() KeepAlive
 	startedAt   time.Time
 	hookWatcher *hooks.Watcher // nil without a hooks directory
+	mcp         MCPGateway     // nil leaves MCP servers to the agent
 
 	// stop ends the background loops this host runs (the scan, the hook
 	// reader). Closed exactly once, by Release.
@@ -56,6 +57,7 @@ type managed struct {
 	spec      CreateSpec
 	startedAt time.Time
 	closing   atomic.Bool // set by Close: the exit that follows is not a failure
+	resumeMu  sync.Mutex  // one Resume at a time, see Resume
 }
 
 // NewEmbedded returns a Host owning sessions in this process.
@@ -85,6 +87,7 @@ func NewEmbedded(opts Options) *Embedded {
 		queues:      make(map[int]*sessionQueue),
 		keepAliveFn: opts.KeepAlive,
 		startedAt:   time.Now(),
+		mcp:         opts.MCP,
 		stop:        make(chan struct{}),
 	}
 	// Wired before any loop starts: a build reads the desk hooks it sets.
@@ -184,6 +187,7 @@ func (h *Embedded) Close(id int) error {
 		h.killTree(m.sess.Pid())
 	}
 	m.sess.Close()
+	h.releaseMCP(id)
 	// Its hook file goes with it. Only a SessionEnd event removed one so far,
 	// and a pane that is closed rather than exited never writes one, so every
 	// closed pane left its file behind in a directory the reader lists several

@@ -118,6 +118,7 @@ A GUI terminal multiplexer built for Claude Code power users.
   - `docs/superpowers/specs/2026-04-01-kanban-orchestration-v3-design.md` — Kanban-Orchestrierung
   - `docs/superpowers/specs/2026-10-07-leitstand-aufmerksamkeit-design.md` — Leitstand Teil 1: Aufmerksamkeit über alle Projekte
   - `docs/superpowers/specs/2026-10-19-leitstand-review-briefing-design.md` — Leitstand Teil 2: Review-Briefing
+  - `docs/superpowers/specs/2026-12-26-mcp-on-demand-design.md` — MCP-Server bei Bedarf
 
 ## Branch Strategy
 - **`main`** — stable releases only. Hotfixes land here first.
@@ -238,6 +239,10 @@ Design: `docs/superpowers/specs/2026-09-15-mtuid-daemon-architecture-design.md`
 - **Briefings live on the host** (`turnBook`, `briefingDesk`, `ciWatch` in `internal/hub`): the
   per-turn facts, the git/PR numbers and the CI watch. The frontend only formats them. A CI or PR
   turning red re-raises attention as an error with source `ci`, even for a pane already seen.
+- **MCP servers are children of the host, not of claude.** `Embedded.prepareMCP` appends an
+  `--mcp-config` that replaces every local server by an endpoint of the same name; the first tool
+  call starts the real one. Every path that ends a session's process must call `releaseMCP`. Never
+  put a `.mcp.json` server behind it that the user has not approved in Claude Code.
 - Agent state → `cmd/mtui-hook` writes JSON → `internal/hooks` tails it on the host →
   `EventSessionHook`. Hook events are authoritative; once one arrives for a session, screen
   pattern detection stops overriding it. The mapping is `hookActivity` in
@@ -296,6 +301,8 @@ internal/
   orchestrator/ Kanban orchestration: waves, QA, escalation.
   mcpsrv/       Agent-control MCP server over hub.Host: open/send/read/close/wait/list.
                 Served by whoever owns the sessions (mtuid, or the window in embedded mode).
+  mcplazy/      A pane's own MCP servers on demand: loopback endpoint per pane, cached tool lists,
+                idle stop. Owned by whoever owns the sessions, like mcpsrv.
   skills/       Project skill files, and the mtui-delegate Agent Skill (delegate/SKILL.md) that
                 startLocalListeners installs to ~/.claude/skills with the MCP registration.
   backend/      The Wails service. Owns no sessions; talks to a Host.

@@ -62,6 +62,21 @@ type Options struct {
 	// red while no window is open. Nil leaves the watcher off; the policy's
 	// CIWatch switches it off per poll.
 	GH GHRunner
+	// MCP puts a session's local MCP servers behind an endpoint that starts
+	// them on demand. It belongs to whoever owns the sessions: the servers are
+	// children of this process and have to end with their pane. Nil leaves
+	// them to the agent, which starts all of them at once.
+	MCP MCPGateway
+}
+
+// MCPGateway is what a host needs of internal/mcplazy.
+type MCPGateway interface {
+	// PrepareSession returns the command line to start a session with. env is
+	// the complete environment of the process.
+	PrepareSession(id int, mode string, argv []string, dir string, env []string) []string
+	// ReleaseSession ends the session's MCP servers and returns once they are
+	// gone.
+	ReleaseSession(id int)
 }
 
 // GHRunner runs `gh` with args in dir and returns its stdout.
