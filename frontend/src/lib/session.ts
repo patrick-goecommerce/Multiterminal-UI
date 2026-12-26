@@ -148,6 +148,9 @@ export async function restoreSession(claudePath: string, codexPath?: string, gem
             sessionId = asleep
               ? await App.CreateSleepingSession(argv, sessionDir, 24, 80, mode)
               : await App.CreateSession(argv, sessionDir, 24, 80, mode);
+            // A daemon from before sleeping sessions starts it all the same.
+            // Shown as asleep, the pane would swallow the first keys.
+            if (asleep && sessionId) asleep = await App.IsSessionSuspended(sessionId).catch(() => true);
             // A new process replaying its transcript: its first settled
             // state is the old one, not news (lib/restoreSettle.ts).
             markRestored(sessionId);
@@ -277,6 +280,47 @@ export function closePaneSession(pane: Pane): void {
     : (pane.sessionId ? App.CloseSession(pane.sessionId) : undefined);
   Promise.resolve(done).catch((err) => console.error('[closePaneSession]', pane.id, err));
   if (pane.sessionId) forgetBriefing(pane.sessionId);
+}
+
+/** How long a restart waits for the old process before it goes on. */
+const CLOSE_TIMEOUT_MS = 3000;
+
+/**
+ * Starts a pane's process anew and goes on with its conversation, in the same
+ * directory, with the same MCP profile, names and links. For a pane whose
+ * session does not answer any more.
+ *
+ * Returns the new pane's id, or '' if nothing could be started; the old pane
+ * then stays, since it is all that still knows the conversation.
+ */
+export async function restartKeepingConversation(tabId: string, tabDir: string, pane: Pane, claudePath: string, codexPath: string, geminiPath: string): Promise<string> {
+  const isClaude = pane.mode.startsWith('claude');
+  const dir = pane.worktreePath || tabDir;
+  const claudeId = isClaude ? pane.claudeSessionId || genSessionId() : '';
+  const argv = buildClaudeArgv(pane.mode, pane.model, claudePath, codexPath, geminiPath, isClaude ? {
+    ...(pane.claudeSessionId ? { resumeId: claudeId } : { sessionId: claudeId }),
+    mcpProfile: pane.mcpProfile,
+    mcpConfigPath: await resolveMCPConfigPath(dir, pane.mcpProfile),
+  } : undefined);
+
+  // Two agents must not write the same conversation.
+  await Promise.race([
+    Promise.resolve(App.CloseSession(pane.sessionId)).catch(() => {}),
+    new Promise((done) => setTimeout(done, CLOSE_TIMEOUT_MS)),
+  ]);
+  const ref = await App.CreateSession(argv, dir, 24, 80, pane.mode).catch(() => NO_SESSION);
+  if (!ref) return '';
+  markRestored(ref);
+  const id = tabStore.addPane(tabId, ref, pane.name, pane.mode, pane.model, pane.issueNumber, pane.issueTitle, pane.issueBranch,
+    pane.worktreePath, pane.branch, pane.targetBranch, pane.background, 'terminal', '', claudeId, pane.mcpProfile);
+  if (pane.userRenamed) tabStore.renamePane(tabId, id, pane.name);
+  if (pane.autoName) tabStore.setAutoName(ref, pane.autoName, 'llm');
+  tabStore.setSessionName(ref, pane.sessionName);
+  if (pane.zoomDelta) tabStore.setZoomDelta(tabId, id, pane.zoomDelta);
+  if (pane.issueNumber) App.LinkSessionIssue(ref, pane.issueNumber, pane.issueTitle, pane.issueBranch, tabDir);
+  tabStore.closePane(tabId, pane.id);
+  forgetBriefing(pane.sessionId);
+  return id;
 }
 
 /**

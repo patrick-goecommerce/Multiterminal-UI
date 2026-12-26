@@ -50,6 +50,12 @@ type streamTail struct {
 // meantime, because only the replay's end tells which of them it contains.
 func (b *outputBatcher) rebuildWith(id int, take func() (hub.Replay, error)) error {
 	b.mu.Lock()
+	if b.held[id] {
+		// A pane that got impatient. The replay on its way serves both; a
+		// second one would let this session's bytes go too early.
+		b.mu.Unlock()
+		return nil
+	}
 	b.held[id] = true
 	b.mu.Unlock()
 

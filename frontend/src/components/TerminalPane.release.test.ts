@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import type { Terminal } from '@xterm/xterm';
 
 // The real component with the real xterm.js; only the backend is played.
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (e: any) => void>(),
   terminals: [] as any[],
-  clipboard: { text: '' },
+  clipboard: { text: '', read: null as null | (() => Promise<string>) },
   api: {
     WriteToSession: vi.fn(() => Promise.resolve()),
     ResizeSession: vi.fn(() => Promise.resolve()),
@@ -21,7 +21,7 @@ const h = vi.hoisted(() => ({
 vi.mock('../../wailsjs/go/backend/App', () => h.api);
 vi.mock('../../wailsjs/runtime/runtime', () => ({
   EventsOn: (name: string, fn: any) => { h.handlers.set(name, fn); return () => h.handlers.delete(name); },
-  ClipboardGetText: () => Promise.resolve(h.clipboard.text),
+  ClipboardGetText: () => h.clipboard.read?.() ?? Promise.resolve(h.clipboard.text),
   ClipboardSetText: () => Promise.resolve(true),
 }));
 vi.mock('../lib/terminal', async (orig) => {
@@ -34,7 +34,7 @@ vi.mock('../lib/terminal', async (orig) => {
 });
 
 import TerminalPane from './TerminalPane.svelte';
-import { RELEASE_DELAY_MS, REBUILD_RETRY_MS } from '../lib/terminal-rebuild';
+import { RELEASE_DELAY_MS, REBUILD_RETRY_MS, REBUILD_TIMEOUT_MS } from '../lib/terminal-rebuild';
 
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
 const pane = (extra = {}) => ({
@@ -61,9 +61,10 @@ const MODES = '\x1b[?2004h\x1b[?1003h\x1b[?1006h';
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'Date'] });
   h.terminals.length = 0;
+  h.clipboard.read = null;
   vi.clearAllMocks();
-  h.api.CanRebuildSession.mockResolvedValue(true);
-  h.api.RebuildSession.mockResolvedValue(true);
+  h.api.CanRebuildSession.mockReset().mockResolvedValue(true);
+  h.api.RebuildSession.mockReset().mockResolvedValue(true);
   Object.defineProperty(document, 'fonts', { configurable: true, value: { ready: Promise.resolve(), check: () => true } });
   window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as any;
   (globalThis as any).ResizeObserver ??= class { observe() {} disconnect() {} unobserve() {} };
@@ -146,40 +147,163 @@ describe('TerminalPane — hidden for ten minutes', () => {
     expect((term() as any)._core.coreMouseService.activeProtocol).toBe('ANY');
   });
 
-  it('holds a paste and keys made before the replay is through', async () => {
+  /** Show the released pane; its replay has not arrived yet. */
+  async function waitingPane() {
     const { r } = await hiddenPane();
     await r.rerender({ active: true } as any);
-    await settle();
+    await settle(50);
     h.api.WriteToSession.mockClear();
-    await paste('rm eins\nrm zwei\n');
-    press({ key: 'ArrowUp', keyCode: 38 } as any);
+    return r;
+  }
+  const PROTECTED = '\x1b[200~rm eins\nrm zwei\n\x1b[201~';
+  const copy = (s: string) => { h.clipboard.text = s; };
+  const ctrlV = () => press({ key: 'v', ctrlKey: true, keyCode: 86 } as any);
+  const enter = () => press({ key: 'Enter', keyCode: 13 } as any);
+
+  it('sends a paste and the Enter after it in that order', async () => {
+    await waitingPane();
+    copy('rm eins\nrm zwei\n');
+    ctrlV();
+    enter();
+    press({ key: 'x', keyCode: 88 } as any);
+    copy('etwas anderes');                              // too late for that paste
     await settle();
     expect(sent()).toEqual([]);
     output('', [MODES + '\x1b[c\x1b[6n' + 'alt\r\n']); // old queries are not answered
     await settle();
-    expect(sent().sort()).toEqual(['\x1b[200~rm eins\nrm zwei\n\x1b[201~', '\x1b[A'].sort());
+    expect(sent()).toEqual([PROTECTED, '\r', 'x']);
   });
 
-  it('stays shut while the host cannot answer, and tries again', async () => {
-    const { r } = await hiddenPane();
-    h.api.RebuildSession.mockRejectedValueOnce(new Error('daemon weg')).mockResolvedValueOnce(false);
-    h.clipboard.text = 'rm eins\nrm zwei\n';
-    await r.rerender({ active: true } as any);
+  it('keeps that order without a rebuild too, however slow the clipboard is', async () => {
+    render(TerminalPane, { props: { pane: pane(), active: true, tabId: 't' } as any });
+    await settle();
+    output(MODES);
+    await settle();
     h.api.WriteToSession.mockClear();
-    press({ key: 'v', ctrlKey: true, keyCode: 86 } as any);
-    await settle(REBUILD_RETRY_MS / 2);
-    expect(text(term())).toContain('erneut');
-    press({ key: 'v', ctrlKey: true, keyCode: 86 } as any);
-    output('live, noch ohne Neuaufbau\r\n');
-    await settle(REBUILD_RETRY_MS * 2);
-    expect(h.api.RebuildSession).toHaveBeenCalledTimes(3);
-    expect(sent()).toEqual([]); // neither unprotected nor much later
-    output('', [MODES + 'alt\r\n']);
+    let answer!: (s: string) => void;
+    h.clipboard.read = () => new Promise<string>((r) => { answer = r; });
+    ctrlV();
+    enter();
     await settle();
     expect(sent()).toEqual([]);
+    answer('rm eins\nrm zwei\n');
+    await settle();
+    expect(sent()).toEqual([PROTECTED, '\r']);
+  });
+
+  it('does not lock the pane when the clipboard never answers', async () => {
+    render(TerminalPane, { props: { pane: pane(), active: true, tabId: 't' } as any });
+    await settle();
+    h.api.WriteToSession.mockClear();
+    h.clipboard.read = () => new Promise<string>(() => {});
+    ctrlV();
+    enter();
+    await settle(5000);
+    expect(sent()).toEqual(['\r']);
+  });
+
+  it('waits for one write to arrive before the next', async () => {
+    await waitingPane();
+    let arrived!: () => void;
+    h.api.WriteToSession.mockImplementationOnce(() => new Promise<void>((r) => { arrived = r; }));
+    copy('rm eins\nrm zwei\n');
+    ctrlV();
+    enter();
+    output('', [MODES]);
+    await settle();
+    expect(sent()).toEqual([PROTECTED]);
+    enter();
+    arrived();
+    await settle();
+    expect(sent()).toEqual([PROTECTED, '\r', '\r']);
+  });
+
+  it('encodes arrows by the mode the replay brings', async () => {
+    await waitingPane();
+    press({ key: 'ArrowUp', keyCode: 38 } as any);
+    output('', [MODES + '\x1b[?1h']); // application cursor keys
+    await settle();
+    expect(sent()).toEqual(['\x1bOA']);
+  });
+
+  it('keeps umlauts, AltGr and accents typed while it waits', async () => {
+    await waitingPane();
+    press({ key: 'ä', keyCode: 222 } as any);
+    // A dead key, then the letter: the browser delivers the result as input.
+    press({ key: 'Dead', keyCode: 220 } as any);
+    term().textarea!.dispatchEvent(new InputEvent('input', { data: 'ê', inputType: 'insertText', bubbles: true }));
+    press({ key: 'ArrowLeft', keyCode: 37 } as any);
+    output('', [MODES]);
+    await settle();
+    expect(sent()).toEqual(['ä', 'ê', '\x1b[D']);
+  });
+
+  const hint = (r: any) => r.container.querySelector('[role=status]')?.textContent;
+  const alertBox = (r: any) => r.container.querySelector('[role=alert]') as HTMLElement | null;
+  const button = (r: any, name: string) => [...alertBox(r)!.querySelectorAll('button')].find((b) => b.textContent === name)!;
+
+  it('says at once that it waits, and stops saying it', async () => {
+    const r = await waitingPane();
+    expect(hint(r)).toBe('Verlauf wird geladen …');
+    expect(alertBox(r)).toBeNull();
+    output('', [MODES + 'alt\r\n']);
+    await settle();
+    expect(hint(r)).toBeUndefined();
+  });
+
+  it.each([
+    ['the host accepts but the replay never comes', () => Promise.resolve(true)],
+    ['the request gets no answer', () => new Promise(() => {})],
+    ['the host refuses', () => Promise.resolve(false)],
+    ['the daemon is gone', () => Promise.reject(new Error('weg'))],
+  ])('offers a way out when %s', async (_name, answer) => {
+    const { r } = await hiddenPane();
+    h.api.RebuildSession.mockImplementation(answer as any);
+    const events: any[] = [];
+    r.component.$on('restart', (e: any) => events.push(['restart', e.detail.keepConversation]));
+    r.component.$on('close', (e: any) => events.push(['close', e.detail.paneId]));
+    await r.rerender({ active: true } as any);
+    h.api.WriteToSession.mockClear();
+    copy('rm eins\nrm zwei\n');
+    ctrlV();
+    enter();
+    await settle(REBUILD_TIMEOUT_MS + 100);
+    expect(alertBox(r)!.textContent).toContain('Die Sitzung antwortet nicht');
+    await fireEvent.click(button(r, 'Neu starten'));
+    await fireEvent.click(button(r, 'Schließen'));
+    expect(events).toEqual([['restart', true], ['close', 'p1']]);
+
+    // It keeps asking by itself, and by hand at once.
+    const before = h.api.RebuildSession.mock.calls.length;
+    await fireEvent.click(button(r, 'Erneut versuchen'));
+    expect(h.api.RebuildSession.mock.calls.length).toBe(before + 1);
+    await settle(REBUILD_TIMEOUT_MS + REBUILD_RETRY_MS + 500);
+    expect(h.api.RebuildSession.mock.calls.length).toBeGreaterThan(before + 1);
+    expect(alertBox(r)).not.toBeNull();
+    ctrlV(); // the pane says that nothing gets through
+
+    // However late the replay is, it counts; nothing old is sent then.
+    output('', [MODES + 'alt\r\n']);
+    await settle();
+    expect(alertBox(r)).toBeNull();
     expect(text(term())).toBe('alt');
-    await paste('rm eins\nrm zwei\n');
-    expect(sent()).toEqual(['\x1b[200~rm eins\nrm zwei\n\x1b[201~']);
+    expect(sent()).toEqual([]);
+    ctrlV();
+    enter();
+    await settle();
+    expect(sent()).toEqual([PROTECTED, '\r']);
+  });
+
+  it('takes a second replay whole, wherever the first one is', async () => {
+    await waitingPane();
+    output('eins\r\n', [MODES + 'alt\r\n']);
+    output('zwei\r\n', [MODES + 'alt\r\neins\r\n']); // while the first is parsed
+    await settle();
+    expect(text(term())).toBe('alt\neins\nzwei');
+    output('drei\r\n');
+    output('vier\r\n', [MODES + 'alt\r\neins\r\nzwei\r\ndrei\r\n']); // and once it is through
+    await settle();
+    expect(text(term())).toBe('alt\neins\nzwei\ndrei\nvier');
   });
 
   it('stops asking once the pane is gone', async () => {

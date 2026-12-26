@@ -179,3 +179,25 @@ func TestRebuild_SecondRequestKeepsTheFirstReplay(t *testing.T) {
 		t.Errorf("text = %q, want abc", got)
 	}
 }
+
+// A pane that asks again while the first replay is on its way gets that one.
+func TestRebuild_ImpatientRequestJoinsTheFirst(t *testing.T) {
+	b, v := newOutputBatcher(), &viewer{waiting: true}
+	_ = b.rebuildWith(1, func() (hub.Replay, error) {
+		if err := b.rebuildWith(1, func() (hub.Replay, error) {
+			t.Error("a second replay was taken")
+			return hub.Replay{}, nil
+		}); err != nil {
+			t.Error(err)
+		}
+		b.addAt(1, 3, []byte("def"))
+		if len(b.swap()) != 0 {
+			t.Error("output went out ahead of the replay")
+		}
+		return hub.Replay{End: 3, Segments: []hub.ReplaySegment{{Data: []byte("abc")}}}, nil
+	})
+	v.take(b, 1)
+	if got := v.text.String(); got != "abcdef" {
+		t.Errorf("text = %q", got)
+	}
+}

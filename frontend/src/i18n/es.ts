@@ -185,7 +185,12 @@ const es = {
     namePrompt: 'Nombre del proyecto:',
   },
   terminal: {
-    rebuildRetry: 'Historial no disponible, reintentando …',
+    rebuildWaiting: 'Cargando historial …',
+    rebuildFailed: 'La sesión no responde',
+    rebuildFailedNote: 'Falta el historial, por eso no llega lo que escribes. MTUI sigue intentándolo.',
+    rebuildRetry: 'Reintentar',
+    restartConfirm: '¿Terminar el proceso de este panel y reiniciarlo? La conversación de Claude continúa, el trabajo en curso se interrumpe.',
+    restartFailed: 'El reinicio ha fallado. El panel se mantiene.',
     processExited: 'Proceso terminado',
     restart: 'Reiniciar',
     close: 'Cerrar',

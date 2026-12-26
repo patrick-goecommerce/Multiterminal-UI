@@ -404,8 +404,14 @@ the host when shown (`RebuildSession` → `Host.Replay`, `frontend/src/lib/termi
   replay starts from the exact state at the ring's first byte: 5000 lines of scrollback, both
   buffers and every mode. A new mode a program can leave set belongs into `screen_modes.go`.
 - **Input waits until the replay is parsed** (`InputGate`). Before that the terminal does not know
-  about bracketed paste, and a multi-line paste would run line by line. If the host cannot answer,
-  the pane asks again and stays shut; it never opens without a replay.
+  about bracketed paste, and a multi-line paste would run line by line. If the replay is
+  not there after five seconds, the pane says so, offers retry, restart and close, and keeps asking;
+  it never opens without a replay.
+- **All input goes through the gate, in order.** A paste reads the clipboard asynchronously and an
+  Enter must not overtake it. During a replay only text reaches xterm.js; other keys are pressed
+  again afterwards, because the replay sets the modes that encode them.
+- **That restart keeps the conversation** (`restartKeepingConversation`), unlike the one for an
+  ended process, and leaves the old pane alone when nothing could be started.
 - **The mirror may see bytes drawn for another window size** (a resize overtakes output on its
   way) and runs in the goroutine all output depends on: clamp every row and column.
 - `Repaint` is not the tool for this: it also draws into a person's own terminal (`mt read`) and

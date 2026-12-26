@@ -41,11 +41,34 @@ export async function writeClipboard(text: string): Promise<boolean> {
   }
 }
 
-/** Read clipboard and write its content to the given PTY session. */
-export async function pasteToSession(sessionId: SessionRef, terminal: Terminal | null = null): Promise<void> {
+/** How long a paste waits for the clipboard. Input made after it waits too. */
+const CLIPBOARD_TIMEOUT_MS = 3000;
+
+/** The clipboard's text as of now, '' if it cannot be read. */
+export async function readClipboard(): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const text = await ClipboardGetText();
-    if (text) App.WriteToSession(sessionId, encodeForPty(bracketForPaste(text, terminal)));
+    return (await Promise.race([
+      ClipboardGetText(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('clipboard did not answer')), CLIPBOARD_TIMEOUT_MS);
+      }),
+    ])) || '';
+  } catch (err) {
+    console.error('[clipboard] read failed:', err);
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Write the clipboard to the given PTY session. Resolves once it is sent.
+ *  clipboard is its text as read when the paste was asked for; the terminal's
+ *  modes are looked at when it goes out. */
+export async function pasteToSession(sessionId: SessionRef, terminal: Terminal | null = null, clipboard: Promise<string> = readClipboard()): Promise<void> {
+  try {
+    const text = await clipboard;
+    if (text) await App.WriteToSession(sessionId, encodeForPty(bracketForPaste(text, terminal)));
   } catch (err) {
     console.error('[clipboard] paste failed:', err);
   }
@@ -62,8 +85,8 @@ export async function copySelection(terminal: Terminal): Promise<boolean> {
 }
 
 /** Encode and write arbitrary text to a PTY session. */
-export function writeTextToSession(sessionId: SessionRef, text: string): void {
-  App.WriteToSession(sessionId, encodeForPty(text));
+export function writeTextToSession(sessionId: SessionRef, text: string): Promise<void> {
+  return App.WriteToSession(sessionId, encodeForPty(text));
 }
 
 /** Decode an OSC 52 handler payload ("<selection>;<base64-or-?>") into text.

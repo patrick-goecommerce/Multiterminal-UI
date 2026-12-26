@@ -8,6 +8,8 @@ const api = vi.hoisted(() => {
     EnsureProjectWorktreeSetup: vi.fn(() => Promise.resolve()),
     CreateSession: vi.fn(ref), CreateSleepingSession: vi.fn(ref),
     ResumeSession: vi.fn(() => Promise.resolve()),
+    IsSessionSuspended: vi.fn(() => Promise.resolve(true)),
+    CloseSession: vi.fn((): Promise<void> => Promise.resolve()),
     WorktreeDirExists: vi.fn(() => Promise.resolve(true)),
     LinkSessionIssue: vi.fn(),
     ResolveMCPProfile: vi.fn(() => Promise.resolve('C:/mcp/slim.json')),
@@ -19,7 +21,7 @@ const api = vi.hoisted(() => {
 });
 vi.mock('../../wailsjs/go/backend/App', () => api);
 
-import { restoreSession, saveSession } from './session';
+import { restoreSession, saveSession, restartKeepingConversation } from './session';
 import { tabStore } from '../stores/tabs';
 import { config } from '../stores/config';
 
@@ -157,5 +159,64 @@ describe('with the session daemon', () => {
     api.ListLiveSessions.mockResolvedValue(live);
     await restoreSession('claude');
     expect(api.ResumeSession).toHaveBeenCalledWith('h1:900');
+  });
+});
+
+// A daemon from before sleeping sessions ignores the wish and starts them.
+it('shows a pane as running when the daemon started it all the same', async () => {
+  api.IsSessionSuspended.mockResolvedValue(false);
+  api.LoadTabs.mockResolvedValue(fiveTabs());
+  await restoreSession('claude');
+  api.IsSessionSuspended.mockResolvedValue(true);
+  const p = tabStore.getState().tabs[0].panes[0];
+  expect(p.activity).toBe('starting'); // not "sleeping", which drops the first keys
+  expect(p.dormant).toBeUndefined();
+});
+
+describe('restartKeepingConversation', () => {
+  async function restored() {
+    const s = fiveTabs();
+    Object.assign(s.tabs[2].panes[0], {
+      worktree_path: 'D:/repos/p2/.claude/worktrees/x', worktree_branch: 'terminal/x', target_branch: 'main',
+      issue_number: 7, issue_branch: 'issue/7', zoom_delta: 2, user_renamed: true,
+    });
+    api.LoadTabs.mockResolvedValue(s);
+    await restoreSession('claude');
+    vi.clearAllMocks();
+    return tabStore.getState().tabs[2];
+  }
+
+  it('goes on with the conversation, in its worktree, and loses nothing the pane had', async () => {
+    const tab = await restored();
+    const old = { ...tab.panes[0] };
+    const id = await restartKeepingConversation(tab.id, tab.dir, tab.panes[0], 'claude', 'codex', 'gemini');
+
+    expect(api.CloseSession).toHaveBeenCalledWith(old.sessionId);
+    const [argv, dir] = (api.CreateSession.mock.calls as any[][])[0];
+    expect(flag(argv, '--resume')).toBe('uuid-2a');
+    expect(argv.join(' ')).toContain('C:/mcp/slim.json');
+    expect(dir).toBe('D:/repos/p2/.claude/worktrees/x');
+
+    const panes = tabStore.getState().tabs[2].panes;
+    expect(panes.map((p) => p.id)).not.toContain(old.id);
+    const { id: _i, sessionId: _s, activity: _a, activitySince: _t, focused: _f, oscTitle: _o, autoNameSource: _n, ...kept } = old;
+    expect(panes.find((p) => p.id === id)).toMatchObject(kept);
+  });
+
+  it('keeps the old pane when nothing could be started', async () => {
+    const tab = await restored();
+    api.CreateSession.mockResolvedValueOnce('');
+    expect(await restartKeepingConversation(tab.id, tab.dir, tab.panes[0], 'claude', 'codex', 'gemini')).toBe('');
+    expect(tabStore.getState().tabs[2].panes).toHaveLength(2);
+  });
+
+  it('does not wait forever for a session that never answers', async () => {
+    const tab = await restored();
+    vi.useFakeTimers();
+    api.CloseSession.mockReturnValueOnce(new Promise<void>(() => {}));
+    const done = restartKeepingConversation(tab.id, tab.dir, tab.panes[0], 'claude', 'codex', 'gemini');
+    await vi.advanceTimersByTimeAsync(3500);
+    vi.useRealTimers();
+    expect(await done).not.toBe('');
   });
 });

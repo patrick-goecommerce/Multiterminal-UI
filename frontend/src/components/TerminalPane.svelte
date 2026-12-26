@@ -2,10 +2,10 @@
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
   import { t } from '../stores/i18n';
   import { createTerminal, getTerminalTheme, buildFontFamily, attachWebglRenderer, detachWebglRenderer, DEFAULT_SCROLLBACK } from '../lib/terminal';
-  import { pasteToSession, copySelection, writeTextToSession } from '../lib/clipboard';
+  import { pasteToSession, readClipboard, copySelection, writeTextToSession } from '../lib/clipboard';
   import { encodeForPty } from '../lib/claude';
   import { PendingOutput } from '../lib/output-buffer';
-  import { InputGate, playReplay, RELEASE_DELAY_MS, REBUILD_RETRY_MS, type ReplaySegment } from '../lib/terminal-rebuild';
+  import { InputGate, isTextKey, repeatKey, playReplay, RELEASE_DELAY_MS, REBUILD_RETRY_MS, REBUILD_TIMEOUT_MS, type ReplaySegment } from '../lib/terminal-rebuild';
   import { sendNotification } from '../lib/notifications';
   import { playBell, audioMuted } from '../lib/audio';
   import { tabStore, type Pane } from '../stores/tabs';
@@ -62,8 +62,14 @@
   // the xterm.js instance when this pane's tab is first activated.
   let triggerMountTerminal: (() => void) | null = null;
 
-  let rebuildRetry: ReturnType<typeof setTimeout> | null = null;
+  // What the pane shows about a rebuild: nothing, that it waits, or that the
+  // host does not answer, with a way out.
+  let rebuildState: '' | 'waiting' | 'failed' = '';
+  let rebuildTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
+
+  // Exposed inside onMount for the "try again" button.
+  let retryRebuild: (() => void) | null = null;
 
   // Exposed inside onMount: throw the terminal away and mark it for a rebuild.
   let dropTerminal: (() => boolean) | null = null;
@@ -162,7 +168,9 @@
   }
 
   function pasteFromClipboard() {
-    inputGate.run(() => { void pasteToSession(pane.sessionId, termInstance?.terminal ?? null); });
+    // Read now, sent in its turn: the clipboard may change until then.
+    const text = readClipboard();
+    inputGate.run(() => pasteToSession(pane.sessionId, termInstance?.terminal ?? null, text));
   }
 
   function handleContextMenu(e: MouseEvent) {
@@ -328,36 +336,77 @@
       return true;
     };
 
-    async function rebuildTerminal() {
-      rebuilding = true;
-      inputGate.close();
-      const queued = await App.RebuildSession(pane.sessionId).catch(() => false);
-      if (queued || !released || destroyed) return; // startReplay goes on when it arrives
-      // The daemon is away, or the session is. Without the replay the terminal
-      // does not know the program's modes, so input stays shut: a paste would
-      // go out unprotected. Say so and ask again.
-      inputGate.discard();
-      termInstance?.terminal.write(`\x1b[H\x1b[2m${$t('terminal.rebuildRetry')}\x1b[0m`);
-      rebuildRetry = setTimeout(rebuildTerminal, REBUILD_RETRY_MS);
+    function setRebuildTimer(fn: () => void, ms: number) {
+      if (rebuildTimer) clearTimeout(rebuildTimer);
+      rebuildTimer = setTimeout(fn, ms);
     }
 
-    async function startReplay(segments: ReplaySegment[], rest: Uint8Array) {
-      const mine = termInstance;
-      if (!mine) return;
+    // Ask the host for the replay. takeReplay goes on when it arrives, however
+    // late that is and whichever attempt brought it.
+    let attempt = 0;
+    async function rebuildTerminal() {
+      const mine = ++attempt;
+      rebuilding = true;
+      inputGate.close();
+      if (rebuildState !== 'failed') rebuildState = 'waiting';
+      setRebuildTimer(rebuildFailed, REBUILD_TIMEOUT_MS);
+      const queued = await App.RebuildSession(pane.sessionId).catch(() => false);
+      if (!queued && mine === attempt && released && !destroyed) rebuildFailed();
+    }
+
+    // Without the replay the terminal does not know the program's modes, so
+    // input stays shut: a paste would go out unprotected.
+    function rebuildFailed() {
+      inputGate.discard();
+      rebuildState = 'failed';
+      setRebuildTimer(rebuildTerminal, REBUILD_RETRY_MS);
+    }
+
+    retryRebuild = () => {
+      rebuildState = 'waiting';
+      void rebuildTerminal();
+    };
+
+    // A replay always counts, asked for or not: the backend has left out of
+    // the stream what it contains.
+    let nextReplay: ReplaySegment[] | null = null;
+    let replaying = false;
+    function takeReplay(segments: ReplaySegment[], rest: Uint8Array) {
+      if (!termInstance) return; // released again; the next look asks anew
+      if (rebuildTimer) { clearTimeout(rebuildTimer); rebuildTimer = null; }
+      // The pane said that nothing gets through; what was typed since stays out.
+      if (rebuildState === 'failed') inputGate.discard();
+      if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+      flushScheduled = false;
+      isReady = false;
       released = false;
+      rebuilding = true;
+      inputGate.close();
       pending.clear();
       if (rest.length > 0) pending.push(rest);
-      appCursorVisible = true;
-      await playReplay(mine.terminal, segments, (b64) => {
-        const bytes = decodeBase64(b64);
-        appCursorVisible = lastCursorVisible(bytes) ?? appCursorVisible;
-        return bytes;
-      });
-      if (termInstance === mine) finishRebuild();
+      nextReplay = segments;
+      if (!replaying) void playReplays(termInstance.terminal);
+    }
+
+    async function playReplays(terminal: NonNullable<typeof termInstance>['terminal']) {
+      replaying = true;
+      while (nextReplay) {
+        const segments = nextReplay;
+        nextReplay = null;
+        appCursorVisible = true;
+        await playReplay(terminal, segments, (b64) => {
+          const bytes = decodeBase64(b64);
+          appCursorVisible = lastCursorVisible(bytes) ?? appCursorVisible;
+          return bytes;
+        });
+      }
+      replaying = false;
+      if (termInstance?.terminal === terminal) finishRebuild();
     }
 
     function finishRebuild() {
       rebuilding = false;
+      rebuildState = '';
       hideParkedCursor();
       fitToPane();
       isReady = true;
@@ -447,10 +496,12 @@
           }
         }
 
-        if (released) {
-          if (item.rebuild && rebuilding) void startReplay(item.rebuild, bytes);
+        if (item.rebuild) {
+          takeReplay(item.rebuild, bytes);
+          gotData = true;
           continue;
         }
+        if (released) continue;
 
         if (pending.push(bytes)) {
           // Backlog overflowed and was dropped. Resuming with the bytes that
@@ -572,29 +623,42 @@
         if (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.key === 'j')) return false;
         // Ctrl+Shift+K goes back to where the walk through waiting panes started.
         if (e.ctrlKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) return false;
+        if (inputGate.shut && !isTextKey(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+          markTyped();
+          const again = repeatKey(e);
+          inputGate.run(() => {
+            lastSent = undefined;
+            termInstance?.terminal.textarea?.dispatchEvent(again);
+            return lastSent;
+          });
+          return false;
+        }
         return true;
       });
 
       // A real keystroke; onData below also carries the terminal's own replies.
-      termInstance.terminal.onKey(({ key }) => {
-        markTyped();
-        if (inputGate.closed) inputGate.run(() => sendInput(key));
-      });
+      termInstance.terminal.onKey(() => markTyped());
 
       termInstance.terminal.onData((data: string) => {
-        // While a replay runs this carries xterm.js's answers to queries the
-        // program asked long ago; keystrokes come through onKey above.
-        if (!inputGate.closed) sendInput(data);
+        // While a replay runs, a sequence is xterm.js answering a query the
+        // program asked long ago. What the user types then arrives here as
+        // text only; other keys wait as keys (see above).
+        if (inputGate.shut && data.startsWith('\x1b')) return;
+        if (inputGate.closed) inputGate.run(() => sendInput(data));
+        else lastSent = sendInput(data);
       });
 
-      function sendInput(data: string) {
+      let lastSent: Promise<unknown> | undefined;
+      function sendInput(data: string): Promise<unknown> | undefined {
         // Typing into a sleeping pane means "I want it back". The keystroke is
         // dropped on purpose: it would land in a TUI that is still replaying.
         if (pane.activity === 'sleeping') {
           void wakePane();
-          return;
+          return undefined;
         }
-        App.WriteToSession(pane.sessionId, encodeForPty(data));
+        return App.WriteToSession(pane.sessionId, encodeForPty(data));
       }
     }
 
@@ -645,7 +709,7 @@
 
   onDestroy(() => {
     destroyed = true;
-    if (rebuildRetry) clearTimeout(rebuildRetry);
+    if (rebuildTimer) clearTimeout(rebuildTimer);
     if (releaseTimer) { clearTimeout(releaseTimer); releaseTimer = null; }
     if (webglReleaseTimer) { clearTimeout(webglReleaseTimer); webglReleaseTimer = null; }
     if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
@@ -819,6 +883,17 @@
       <button class="close-btn-overlay" on:click|stopPropagation={() => dispatch('close', { paneId: pane.id, sessionId: pane.sessionId })}>{$t('terminal.close')}</button>
     </div>
   {/if}
+  {#if rebuildState === 'waiting' && pane.running}
+    <div class="rebuild-hint" role="status">{$t('terminal.rebuildWaiting')}</div>
+  {:else if rebuildState === 'failed' && pane.running}
+    <div class="exited-overlay" role="alert">
+      <div class="exited-msg">{$t('terminal.rebuildFailed')}</div>
+      <div class="rebuild-note">{$t('terminal.rebuildFailedNote')}</div>
+      <button class="restart-btn" on:click|stopPropagation={() => retryRebuild?.()}>{$t('terminal.rebuildRetry')}</button>
+      <button class="close-btn-overlay" on:click|stopPropagation={() => dispatch('restart', { paneId: pane.id, sessionId: pane.sessionId, mode: pane.mode, model: pane.model, name: pane.name, keepConversation: true })}>{$t('terminal.restart')}</button>
+      <button class="close-btn-overlay" on:click|stopPropagation={() => dispatch('close', { paneId: pane.id, sessionId: pane.sessionId })}>{$t('terminal.close')}</button>
+    </div>
+  {/if}
   <ContextMenu
     visible={ctxMenuVisible}
     x={ctxMenuX}
@@ -916,6 +991,14 @@
   }
 
   .exited-msg { color: var(--fg-muted); font-size: 14px; font-weight: 600; }
+
+  .rebuild-note { color: var(--fg-muted); font-size: 12px; text-align: center; padding: 0 16px; }
+
+  .rebuild-hint {
+    position: absolute; top: 42px; left: 50%; transform: translateX(-50%);
+    padding: 4px 12px; border-radius: 5px; z-index: 10; pointer-events: none;
+    background: var(--bg-tertiary); color: var(--fg-muted); font-size: 12px;
+  }
 
   .restart-btn {
     background: var(--accent); color: var(--bg); border: none;
