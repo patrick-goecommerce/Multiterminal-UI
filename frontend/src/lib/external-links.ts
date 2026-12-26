@@ -73,3 +73,19 @@ export function installExternalLinkInterceptor(root: Document = document): () =>
     }
   };
 }
+
+/**
+ * Last line of defence for everything that does not go through an anchor:
+ * replace window.open so it can never create a window. External URLs go to the
+ * default browser, everything else is dropped. Returns a restore function.
+ */
+export function installWindowOpenGuard(): () => void {
+  const previous = window.open;
+  window.open = (url?: string | URL): null => {
+    openExternal(String(url ?? ''));
+    return null;
+  };
+  return () => {
+    window.open = previous;
+  };
+}
