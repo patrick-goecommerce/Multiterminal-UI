@@ -325,7 +325,7 @@ func DefaultConfig() Config {
 			WhenFocused: boolPtr(true),
 		},
 		KeepAlive: KeepAliveSettings{
-			Enabled:         boolPtr(true),
+			Enabled:         boolPtr(false),
 			IntervalMinutes: 60,
 			Message:         "Hi!",
 		},
@@ -429,12 +429,10 @@ func (c Config) ShouldAutoName() bool {
 	return *c.AutoNaming.Enabled
 }
 
-// ShouldKeepAlive returns whether the keep-alive feature is enabled.
+// ShouldKeepAlive returns whether the keep-alive is switched on. It opens a pane
+// and spends quota unasked, so unset means off.
 func (c Config) ShouldKeepAlive() bool {
-	if c.KeepAlive.Enabled == nil {
-		return true
-	}
-	return *c.KeepAlive.Enabled
+	return c.KeepAlive.Enabled != nil && *c.KeepAlive.Enabled
 }
 
 // ShouldWatchCI returns whether the briefing watches CI for the work's pull request.
@@ -537,7 +535,7 @@ func Load() Config {
 	}
 
 	if cfg.KeepAlive.Enabled == nil {
-		cfg.KeepAlive.Enabled = boolPtr(true)
+		cfg.KeepAlive.Enabled = boolPtr(false)
 	}
 	if cfg.KeepAlive.IntervalMinutes <= 0 {
 		cfg.KeepAlive.IntervalMinutes = 60

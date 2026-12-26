@@ -153,7 +153,7 @@ const de = {
     errorSound: 'Fehler-Sound',
     preview: 'Vorschau',
     keepAlive: 'Session Keep-Alive',
-    keepAliveDesc: 'Sendet automatisch eine Nachricht an Claude, wenn das Token-Fenster ausläuft. Änderungen werden beim nächsten Start wirksam.',
+    keepAliveDesc: 'Öffnet beim Start ein Claude-Pane, falls keines läuft, und schickt nach dem Start und nach jeder längeren Ruhe eine Nachricht an Claude. Jede Nachricht verbraucht Kontingent. Ab Werk aus.',
     keepAliveInterval: 'Intervall (Minuten)',
     keepAliveMessage: 'Nachricht',
     statusLine: 'Claude Statusline',

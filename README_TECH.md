@@ -79,10 +79,12 @@ gemini_enabled: false
 gemini_command: ""
 gemini_models: [...]
 
-# Session keep-alive — nudges an idle Claude session before its context window expires
+# Session keep-alive — off by default. When on, it opens a Claude pane on start if none is
+# running, greets it, and sends the message again after every interval_minutes of silence.
+# Each message uses quota, more for a long conversation.
 keep_alive:
-  enabled: true
-  interval_minutes: 300
+  enabled: false
+  interval_minutes: 60
   message: "Hi!"
 
 # Automatic pane naming (via a one-shot model call on the first prompt)

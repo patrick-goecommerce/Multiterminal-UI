@@ -596,8 +596,8 @@ func TestShouldAutoName_False(t *testing.T) {
 
 func TestKeepAlive_DefaultValues(t *testing.T) {
 	cfg := DefaultConfig()
-	if cfg.KeepAlive.Enabled == nil || !*cfg.KeepAlive.Enabled {
-		t.Error("KeepAlive.Enabled should default to true")
+	if cfg.KeepAlive.Enabled == nil || *cfg.KeepAlive.Enabled {
+		t.Error("KeepAlive.Enabled should default to false")
 	}
 	if cfg.KeepAlive.IntervalMinutes != 60 {
 		t.Errorf("KeepAlive.IntervalMinutes = %d, want 60", cfg.KeepAlive.IntervalMinutes)
@@ -668,17 +668,51 @@ func TestKeepAlive_YAMLRoundTrip(t *testing.T) {
 	}
 }
 
-func TestShouldKeepAlive_NilDefault(t *testing.T) {
-	cfg := Config{KeepAlive: KeepAliveSettings{Enabled: nil}}
-	if !cfg.ShouldKeepAlive() {
-		t.Error("ShouldKeepAlive with nil should return true")
+func TestShouldKeepAlive(t *testing.T) {
+	cases := map[string]struct {
+		enabled *bool
+		want    bool
+	}{
+		"nil":   {nil, false},
+		"true":  {boolPtr(true), true},
+		"false": {boolPtr(false), false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg := Config{KeepAlive: KeepAliveSettings{Enabled: tc.enabled}}
+			if got := cfg.ShouldKeepAlive(); got != tc.want {
+				t.Errorf("ShouldKeepAlive() = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 
-func TestShouldKeepAlive_False(t *testing.T) {
-	cfg := Config{KeepAlive: KeepAliveSettings{Enabled: boolPtr(false)}}
-	if cfg.ShouldKeepAlive() {
-		t.Error("ShouldKeepAlive(false) should return false")
+// The keep-alive spends quota, so only an explicit "true" in the file may
+// switch it on. An existing "true" has to survive the change of the default.
+func TestLoad_KeepAliveOnlyWhenSwitchedOn(t *testing.T) {
+	cases := map[string]struct {
+		yaml string
+		want bool
+	}{
+		"section missing": {"theme: dark\n", false},
+		"enabled missing": {"keep_alive:\n  interval_minutes: 90\n", false},
+		"enabled null":    {"keep_alive:\n  enabled: null\n", false},
+		"enabled false":   {"keep_alive:\n  enabled: false\n", false},
+		"enabled true":    {"keep_alive:\n  enabled: true\n", true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("HOME", dir)
+			t.Setenv("USERPROFILE", dir)
+			if err := os.WriteFile(filepath.Join(dir, ".multiterminal.yaml"), []byte(tc.yaml), 0644); err != nil {
+				t.Fatal(err)
+			}
+			cfg := Load()
+			if cfg.KeepAlive.Enabled == nil || *cfg.KeepAlive.Enabled != tc.want {
+				t.Errorf("KeepAlive.Enabled = %v, want %v", cfg.KeepAlive.Enabled, tc.want)
+			}
+		})
 	}
 }
 

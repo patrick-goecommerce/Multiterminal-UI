@@ -222,7 +222,7 @@ export const config = writable<AppConfig>({
   finish_prep_prompt: '',
   quick_actions: [],
   keep_alive: {
-    enabled: true,
+    enabled: false,
     interval_minutes: 60,
     message: 'Hi!',
   },

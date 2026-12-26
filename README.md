@@ -63,7 +63,7 @@ Die Pane-Rahmen zeigen den Status visuell an:
 | **Grünes Leuchten** | Agent ist fertig (Prompt zurückgekehrt) |
 | **Gelbes Pulsieren** | Agent wartet auf Eingabe (Bestätigung, J/N, etc.) |
 
-So siehst du auf einen Blick, welches Pane deine Aufmerksamkeit braucht. Ein optionales Session-Keep-Alive verhindert, dass eine inaktive Claude-Session durch Zeitüberschreitung verloren geht.
+So siehst du auf einen Blick, welches Pane deine Aufmerksamkeit braucht. Ein optionales Session-Keep-Alive hält eine Claude-Session mit kurzen Nachrichten warm. Es ist ab Werk aus, weil jede Nachricht Kontingent verbraucht; einschalten kannst du es in den Einstellungen.
 
 ### Pipeline-Warteschlange & Quick Actions
 - Reihe mehrere Prompts für ein Pane aneinander — sie werden nacheinander gesendet, sobald der Agent bereit ist
@@ -249,7 +249,7 @@ Pane borders visually indicate an agent's state:
 | **Green glow** | Agent finished generating (prompt returned) |
 | **Yellow pulse** | Agent needs user input (confirmation, Y/N, etc.) |
 
-See at a glance which pane needs your attention. An optional session keep-alive prevents an idle Claude session from timing out.
+See at a glance which pane needs your attention. An optional session keep-alive keeps a Claude session warm with short messages. It is off by default because each message uses quota; switch it on in the settings.
 
 ### Pipeline Queue & Quick Actions
 - Queue up multiple prompts for a pane — they're sent one after another once the agent is ready

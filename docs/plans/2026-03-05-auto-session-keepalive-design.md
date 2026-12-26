@@ -16,6 +16,7 @@ Claude Code sessions have a 5-hour context window. To maximize token usage, the 
 - **Keep-alive ping**: Send a configurable message to the first Claude pane when no activity has occurred in any pane for the configured interval
 - **Configurable**: Toggle, interval (minutes), message — all editable in Settings
 - **Default**: enabled=true, interval=300min (5h), message="Hi!"
+  - *Changed since (#235):* enabled=false, interval=60min. The keep-alive spends quota, so it only runs when switched on.
 
 ## Architecture
 

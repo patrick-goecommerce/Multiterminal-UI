@@ -69,6 +69,9 @@
   let lazyRestore = $config.lazy_restore !== false;
   let idleSuspendEnabled = ($config as any).idle_suspend?.enabled ?? true;
   let idleSuspendMinutes = ($config as any).idle_suspend?.timeout_minutes || 30;
+  let keepAliveEnabled = $config.keep_alive?.enabled ?? false;
+  let keepAliveMinutes = $config.keep_alive?.interval_minutes || 60;
+  let keepAliveMessage = $config.keep_alive?.message || 'Hi!';
   let briefingBigFiles = $config.briefing?.big_diff_files || 15;
   let briefingBigLines = $config.briefing?.big_diff_lines || 500;
   let briefingCIWatch = $config.briefing?.ci_watch ?? true;
@@ -157,6 +160,9 @@
     lazyRestore = $config.lazy_restore !== false;
     idleSuspendEnabled = ($config as any).idle_suspend?.enabled ?? true;
     idleSuspendMinutes = ($config as any).idle_suspend?.timeout_minutes || 30;
+    keepAliveEnabled = $config.keep_alive?.enabled ?? false;
+    keepAliveMinutes = $config.keep_alive?.interval_minutes || 60;
+    keepAliveMessage = $config.keep_alive?.message || 'Hi!';
     briefingBigFiles = $config.briefing?.big_diff_files || 15;
     briefingBigLines = $config.briefing?.big_diff_lines || 500;
     briefingCIWatch = $config.briefing?.ci_watch ?? true;
@@ -392,6 +398,11 @@
         enabled: idleSuspendEnabled,
         timeout_minutes: idleSuspendMinutes,
       },
+      keep_alive: {
+        enabled: keepAliveEnabled,
+        interval_minutes: Math.max(1, Math.round(Number(keepAliveMinutes)) || 60),
+        message: keepAliveMessage.trim() || 'Hi!',
+      },
       briefing: {
         big_diff_files: Math.max(1, Math.round(Number(briefingBigFiles)) || 15),
         big_diff_lines: Math.max(1, Math.round(Number(briefingBigLines)) || 500),
@@ -443,6 +454,9 @@
     lazyRestore = true;
     idleSuspendEnabled = true;
     idleSuspendMinutes = 30;
+    keepAliveEnabled = false;
+    keepAliveMinutes = 60;
+    keepAliveMessage = 'Hi!';
     briefingBigFiles = 15;
     briefingBigLines = 500;
     briefingCIWatch = true;
@@ -793,6 +807,24 @@
             {/each}
           </select>
           <p class="setting-desc" style="margin-top: 6px;">Das Aufwachen dauert etwa 12&ndash;15&nbsp;Sekunden, weil Claude neu startet und den Gesprächsverlauf lädt.</p>
+        {/if}
+      </div>
+
+      <div class="setting-group">
+        <!-- svelte-ignore a11y-label-has-associated-control -->
+        <label class="setting-label">Claude-Sitzung warm halten (Keep-Alive)</label>
+        <p class="setting-desc">Beim Start von MTUI bekommt das älteste Claude-Pane eine kurze Nachricht; läuft keines, öffnet MTUI dafür eines. Danach geht die Nachricht jedes Mal raus, wenn in allen Panes so lange Ruhe war wie eingestellt, auch nachts. <strong>Jede Nachricht verbraucht Kontingent</strong>, bei einem langen Gespräch entsprechend mehr. Ausschalten wirkt sofort, auch im Hintergrunddienst.</p>
+        <div class="toggle-row" style="margin-bottom: 12px;">
+          <button class="toggle-btn" class:toggle-on={keepAliveEnabled} aria-label="Claude-Sitzung warm halten (Keep-Alive)" on:click={() => keepAliveEnabled = !keepAliveEnabled}>
+            <span class="toggle-knob"></span>
+          </button>
+          <span class="toggle-label">{keepAliveEnabled ? 'Aktiv' : 'Inaktiv'}</span>
+        </div>
+        {#if keepAliveEnabled}
+          <label class="setting-label" for="keepalive-interval">Nach Minuten ohne Aktivität</label>
+          <input id="keepalive-interval" type="number" class="orch-number" min="1" bind:value={keepAliveMinutes} />
+          <label class="setting-label" for="keepalive-message" style="margin-top: 8px;">Nachricht</label>
+          <input id="keepalive-message" type="text" class="claude-input" bind:value={keepAliveMessage} placeholder="Hi!" />
         {/if}
       </div>
 
