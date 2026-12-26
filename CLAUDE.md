@@ -127,18 +127,22 @@ A GUI terminal multiplexer built for Claude Code power users.
 - **Feature branches** — branch off `alpha-main`, PR back into `alpha-main`.
 
 ## Alpha Notes (`alpha-main`)
-- Runs on **Wails v3** (beta) + **multi-window support** (tab drag & drop).
-- `go.mod` uses `github.com/wailsapp/wails/v3` (beta, pinned to `v3.0.0-beta.25`; the release workflow pins the `wails3` CLI to the same tag) — API may change.
+- Runs on **Wails v3** + **multi-window support** (tab drag & drop).
+- `go.mod` pins `github.com/wailsapp/wails/v3` to `v3.2.0`; `build-windows.yml` pins the `wails3` CLI to the same tag. Raise both together.
 - `App` struct renamed to `AppService` (Wails v3 service pattern, no `ctx` field).
 - Events: `runtime.EventsEmit(ctx, ...)` → `s.app.Event.Emit(...)`.
 - Frontend bindings in `wailsjs/` are v3-generated — import from `backend/AppService` not `backend/App`.
-- **Builds:** tagged as `v2.0.0-alpha.X` via separate GitHub Actions workflow.
+- **Builds:** `build-windows.yml` is the only release build. `release-alpha.yml` (tags `v*-alpha*`,
+  prerelease) and `release.yml` (all other `v*` tags) call it and publish the same files; CI calls
+  it on every PR without uploading anything.
+- **Update channel:** `alpha` offers the highest version of prereleases and stable releases,
+  `stable` (the default, also for an empty or unknown value) only stable ones.
 - Design doc: `docs/plans/2026-02-25-wails-v3-multiwindow-design.md`
 - Tracking issue: https://github.com/patrick-goecommerce/Multiterminal-UI/issues/89
 
 ## Tech Stack
-- **Language:** Go 1.25 (`go.mod` pins the toolchain; see the comment there) + TypeScript/Svelte
-- **GUI framework:** Wails v3 beta (Go ↔ WebView bridge, multi-window)
+- **Language:** Go 1.26 (`go.mod` pins the toolchain; see the comment there) + TypeScript/Svelte
+- **GUI framework:** Wails v3 (Go ↔ WebView bridge, multi-window)
 - **Frontend:** Svelte **5**, running entirely in legacy syntax. 32 files use `$:`, none use
   runes. That is fine and not urgent, but do not assume Svelte 4 semantics when reading the
   Svelte docs.

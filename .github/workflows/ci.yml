@@ -48,3 +48,9 @@ jobs:
 
       - name: Test
         run: npm run test
+
+  # The real release build, with nothing uploaded or published.
+  release-build:
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      version: 0.0.0

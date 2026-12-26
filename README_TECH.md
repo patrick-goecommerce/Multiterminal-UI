@@ -1,18 +1,18 @@
 # Multiterminal UI — Technical Reference
 
 ![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
-![Wails](https://img.shields.io/badge/Wails-v3%20alpha-red?logo=wails)
+![Wails](https://img.shields.io/badge/Wails-v3.2.0-red?logo=wails)
 ![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-blue)
 
 For the user-facing feature overview, see [README.md](README.md). This document covers building from source, configuration, and branch layout.
 
-> This branch (`alpha-main`) runs on **Wails v3 (alpha)**, which is still evolving; the stable released app (`main` branch) is one major version behind on the GUI framework. See [Branches](#branches) below.
+> Multiterminal UI runs on **Wails v3** from version 2.0.0 on; the 1.x releases were built with Wails v2. See [Branches](#branches) below.
 
 ## Tech Stack
 
 - **Language:** Go (backend) + TypeScript/Svelte 5 (frontend)
-- **GUI framework:** [Wails v3](https://v3alpha.wails.io/) alpha (Go ↔ WebView bridge, multi-window support)
+- **GUI framework:** [Wails v3](https://wails.io/) (Go ↔ WebView bridge, multi-window support)
 - **Frontend:** Svelte 5 + Vite
 - **Terminal emulation:** [xterm.js](https://xtermjs.org/) (frontend) + a VT100 screen buffer (backend) for activity/cost scanning
 - **PTY:** [go-pty](https://github.com/aymanbagabas/go-pty) (cross-platform: Unix PTY / Windows ConPTY)
@@ -23,7 +23,7 @@ For the user-facing feature overview, see [README.md](README.md). This document 
 
 - [Go](https://go.dev/dl/) (see `go.mod` for the pinned toolchain version)
 - [Node.js 18+](https://nodejs.org/)
-- [Wails v3 CLI](https://v3alpha.wails.io/getting-started/installation): `go install github.com/wailsapp/wails/v3/cmd/wails3@latest`
+- [Wails v3 CLI](https://wails.io/): `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0` (same version as in `go.mod`)
 
 ## Build & Run
 
@@ -199,6 +199,6 @@ See [`CLAUDE.md`](CLAUDE.md) for the up-to-date backend/frontend file layout, co
 
 ## Branches
 
-- **`main`** — stable releases (Wails v2). Hotfixes land here first.
-- **`alpha-main`** — active development (Wails v3 alpha, multi-window support, all features listed in README.md). Merges into `main` once stable; hotfixes on `main` get cherry-picked here.
+- **`main`** — stable releases (Wails v3 from 2.0.0 on, Wails v2 before). Hotfixes land here first.
+- **`alpha-main`** — active development (Wails v3, multi-window support, all features listed in README.md). Merges into `main` once stable; hotfixes on `main` get cherry-picked here.
 - Feature branches fork off `alpha-main` and PR back into it.

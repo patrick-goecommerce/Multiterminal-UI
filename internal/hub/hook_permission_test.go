@@ -24,14 +24,14 @@ func permissionSession(t *testing.T, screen string, hookAge, outputAge time.Dura
 func TestClassifyForScan_ApprovedPermissionRunsAgain(t *testing.T) {
 	sess := permissionSession(t, "● Bash(go test ./...)\r\n  running tests\r\n", 5*time.Second, 200*time.Millisecond)
 	if got := classifyForScan(sess); got != terminal.ActivityActive {
-		t.Errorf("dialog gone and output flowing: got %q, want active", got)
+		t.Errorf("dialog gone and output flowing: got %d, want active", got)
 	}
 }
 
 func TestClassifyForScan_PermissionHoldsWhileTheDialogIsShown(t *testing.T) {
 	sess := permissionSession(t, "Bash command\r\n  rm -rf build\r\nDo you want to proceed?\r\n❯ 1. Yes\r\n  2. No\r\n", 5*time.Second, 200*time.Millisecond)
 	if got := classifyForScan(sess); got != terminal.ActivityWaitingPermission {
-		t.Errorf("dialog still on screen: got %q, want waitingPermission", got)
+		t.Errorf("dialog still on screen: got %d, want waitingPermission", got)
 	}
 }
 
@@ -40,14 +40,14 @@ func TestClassifyForScan_PermissionHoldsWhileTheDialogIsShown(t *testing.T) {
 func TestClassifyForScan_PermissionIsTrustedRightAfterTheHook(t *testing.T) {
 	sess := permissionSession(t, "● Bash(rm -rf build)\r\n", 300*time.Millisecond, 100*time.Millisecond)
 	if got := classifyForScan(sess); got != terminal.ActivityWaitingPermission {
-		t.Errorf("hook just fired: got %q, want waitingPermission", got)
+		t.Errorf("hook just fired: got %d, want waitingPermission", got)
 	}
 }
 
 func TestClassifyForScan_QuietPermissionStays(t *testing.T) {
 	sess := permissionSession(t, "● Bash(rm -rf build)\r\n", 30*time.Second, 20*time.Second)
 	if got := classifyForScan(sess); got != terminal.ActivityWaitingPermission {
-		t.Errorf("no output since: got %q, want waitingPermission", got)
+		t.Errorf("no output since: got %d, want waitingPermission", got)
 	}
 }
 

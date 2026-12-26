@@ -1,38 +1,44 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestDefaultConfig_UpdateDefaults(t *testing.T) {
 	cfg := DefaultConfig()
-	if cfg.UpdateChannel != "alpha" {
-		t.Errorf("UpdateChannel = %q, want 'alpha' (no stable release exists yet)", cfg.UpdateChannel)
+	if cfg.UpdateChannel != "stable" {
+		t.Errorf("UpdateChannel = %q, want 'stable'", cfg.UpdateChannel)
 	}
 	if cfg.AutoUpdateCheckMinutes != 0 {
 		t.Errorf("AutoUpdateCheckMinutes = %d, want 0 (disabled by default)", cfg.AutoUpdateCheckMinutes)
 	}
 }
 
-func TestConfig_Validation_UpdateChannel(t *testing.T) {
+func TestLoad_UpdateChannel(t *testing.T) {
 	tests := []struct {
-		input string
-		want  string
+		name, yaml, want string
 	}{
-		{"stable", "stable"},
-		{"alpha", "alpha"},
-		{"", "alpha"},
-		{"bogus", "alpha"},
-		{"STABLE", "alpha"}, // case-sensitive: not in the allow-list, resets
+		{"stable", "update_channel: stable\n", "stable"},
+		{"alpha", "update_channel: alpha\n", "alpha"},
+		{"empty", "update_channel: \"\"\n", "stable"},
+		{"missing", "theme: dark\n", "stable"},
+		{"unknown", "update_channel: bogus\n", "stable"},
+		{"case-sensitive", "update_channel: ALPHA\n", "stable"},
 	}
-
-	validUpdateChannels := map[string]bool{"stable": true, "alpha": true}
 	for _, tt := range tests {
-		got := tt.input
-		if !validUpdateChannels[got] {
-			got = "alpha"
-		}
-		if got != tt.want {
-			t.Errorf("UpdateChannel(%q) after validation = %q, want %q", tt.input, got, tt.want)
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("HOME", dir)
+			t.Setenv("USERPROFILE", dir)
+			if err := os.WriteFile(filepath.Join(dir, ".multiterminal.yaml"), []byte(tt.yaml), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got := Load().UpdateChannel; got != tt.want {
+				t.Errorf("UpdateChannel = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

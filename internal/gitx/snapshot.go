@@ -60,10 +60,22 @@ func SnapshotTree(ctx context.Context, dir string) (string, error) {
 		_ = os.Remove(tmpPath + ".lock")
 	}()
 
-	data, err := os.ReadFile(src)
+	// Stat before reading: if git replaces the index in between, the older
+	// mtime only makes git compare more contents, never fewer.
+	info, err := os.Stat(src)
+	var data []byte
+	if err == nil {
+		data, err = os.ReadFile(src)
+	}
 	switch {
 	case err == nil:
 		if err := os.WriteFile(tmpPath, data, 0o600); err != nil {
+			return "", err
+		}
+		// Git compares an entry with the mtime of the index file to tell
+		// whether its cached stat data can be trusted. With the copy's own,
+		// later mtime an edit of the same size in the same second is missed.
+		if err := os.Chtimes(tmpPath, info.ModTime(), info.ModTime()); err != nil {
 			return "", err
 		}
 	case os.IsNotExist(err):

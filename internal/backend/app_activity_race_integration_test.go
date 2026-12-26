@@ -84,7 +84,7 @@ func TestActivityRace_QueueAdvancesDespiteStrayDetectActivityCall(t *testing.T) 
 	app.applyScanResults(app.host.ScanActivity())
 
 	if got := sess.GetActivity(); got != terminal.ActivityDone {
-		t.Fatalf("after applyScanResults: activity = %q, want %q — pane would be stuck on 'läuft'", got, "done")
+		t.Fatalf("after applyScanResults: activity = %d, want %q — pane would be stuck on 'läuft'", got, "done")
 	}
 	if gotPrev, _ := confirmedOf(app, sessID); gotPrev != "done" {
 		t.Errorf("confirmed activity of session %d = %q, want %q", sessID, gotPrev, "done")
