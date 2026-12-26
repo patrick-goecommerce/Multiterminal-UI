@@ -13,36 +13,47 @@ export interface ShortcutCallbacks {
   onBackFromWaiting?: () => void;
 }
 
+/**
+ * The key of a Ctrl shortcut: the letter in lower case, in upper case with
+ * Shift, whatever Caps Lock says. e.key alone turns Ctrl+V into "V" while Caps
+ * Lock is on, and the shortcut does nothing.
+ */
+export function shortcutKey(e: KeyboardEvent): string {
+  if (!/^[a-z]$/i.test(e.key)) return e.key;
+  return e.shiftKey ? e.key.toUpperCase() : e.key.toLowerCase();
+}
+
 /** Create a global keydown handler for the application shortcuts. */
 export function createGlobalKeyHandler(cb: ShortcutCallbacks): (e: KeyboardEvent) => void {
   return (e: KeyboardEvent) => {
     if (!e.ctrlKey) return;
+    const key = shortcutKey(e);
 
-    if (e.shiftKey && e.key === 'H') {
+    if (key === 'H') {
       e.preventDefault();
       cb.onToggleDashboard?.();
       return;
     }
 
-    if (e.shiftKey && (e.key === 'J' || e.key === 'j')) {
+    if (key === 'J') {
       e.preventDefault();
       cb.onNextWaiting?.();
       return;
     }
 
-    if (e.shiftKey && (e.key === 'K' || e.key === 'k')) {
+    if (key === 'K') {
       e.preventDefault();
       cb.onBackFromWaiting?.();
       return;
     }
 
-    if (e.shiftKey && e.key === 'S') {
+    if (key === 'S') {
       e.preventDefault();
       cb.onOpenSkills?.();
       return;
     }
 
-    switch (e.key) {
+    switch (key) {
       case 'n':
         e.preventDefault();
         if (cb.canAddPane()) cb.onNewPane();

@@ -1,7 +1,8 @@
 import { get } from 'svelte/store';
 import { tabStore } from '../stores/tabs';
 import { config } from '../stores/config';
-import { buildClaudeArgv, encodeForPty, CLAUDE_MODES } from './claude';
+import { buildClaudeArgv, CLAUDE_MODES } from './claude';
+import { sendToSession } from './session-input';
 import { resolveMCPConfigPath } from './mcp';
 import * as App from '../../wailsjs/go/backend/App';
 import type { SessionRef } from './sessionRef';
@@ -156,7 +157,7 @@ export async function checkForNewCommit(
     try {
       const sessionId = await ensureTestPane(tabId, dir);
       if (sessionId) {
-        await App.WriteToSession(sessionId, encodeForPty(cfg.test_command + '\n'));
+        await sendToSession(sessionId, cfg.test_command + '\n');
       }
     } catch (err) {
       console.error('[bg-agents] test trigger failed:', err);

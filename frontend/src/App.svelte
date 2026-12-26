@@ -29,7 +29,8 @@
   import { applyTheme, applyAccentColor } from './stores/theme';
   import { initI18n, setLanguage, t, type Language } from './stores/i18n';
   import type { PaneMode } from './stores/tabs';
-  import { buildClaudeArgv, getClaudeName, encodeForPty, genSessionId, modeToPermissionMode } from './lib/claude';
+  import { buildClaudeArgv, getClaudeName, genSessionId, modeToPermissionMode } from './lib/claude';
+  import { sendToSession } from './lib/session-input';
   import { getWindowId, isMainWindow, getInitialTabs, getInitialView } from './lib/window';
   import { createGlobalKeyHandler } from './lib/shortcuts';
   import { sendNotification } from './lib/notifications';
@@ -791,7 +792,7 @@
           App.LinkSessionIssue(sessionId, issueCtx.number, issueCtx.title, issueBranch, sessionDir);
           setTimeout(() => {
             const prompt = buildIssuePrompt(issueCtx);
-            App.WriteToSession(sessionId, encodeForPty(prompt + '\n'));
+            void sendToSession(sessionId, prompt + '\n');
           }, 1500);
         }
       }
@@ -830,7 +831,7 @@
         App.LinkSessionIssue(sessionId, issueCtx.number, issueCtx.title, resolved.issueBranch, resolved.sessionDir);
         setTimeout(() => {
           const prompt = buildIssuePrompt(issueCtx);
-          App.WriteToSession(sessionId, encodeForPty(prompt + '\n'));
+          void sendToSession(sessionId, prompt + '\n');
         }, 1500);
       }
     } catch (err) { console.error('[handleBranchConflictChoice] failed:', err); }
@@ -1034,7 +1035,7 @@
     const tab = float ? $allTabs.find((t) => t.id === float.tabId) : $activeTab;
     if (!tab) return;
     const focusedPane = float ? tab.panes.find((p) => p.id === float.paneId) : tab.panes.find((p) => p.focused);
-    if (focusedPane) App.WriteToSession(focusedPane.sessionId, encodeForPty(e.detail.text + '\n'));
+    if (focusedPane) void sendToSession(focusedPane.sessionId, e.detail.text + '\n');
     showCommandPalette = false;
   }
 
@@ -1285,10 +1286,10 @@
       const scope = suggestion.scope ? `(${suggestion.scope})` : '';
       const desc = suggestion.description || 'update';
       const msg = `${type}${scope}: ${desc}`;
-      App.WriteToSession(sessionId, encodeForPty(`git add -A && git commit -m '${msg.replace(/'/g, "'\\''")}' && git push\n`));
+      void sendToSession(sessionId, `git add -A && git commit -m '${msg.replace(/'/g, "'\\''")}' && git push\n`);
     } catch (err) {
       console.error('[handleCommitPush] failed:', err);
-      App.WriteToSession(sessionId, encodeForPty(`git add -A && git commit -m 'chore: update' && git push\n`));
+      void sendToSession(sessionId, `git add -A && git commit -m 'chore: update' && git push\n`);
     }
   }
 
@@ -1449,12 +1450,12 @@
         const scope = suggestion.scope ? `(${suggestion.scope})` : '';
         const desc = suggestion.description || 'update';
         const msg = `${type}${scope}: ${desc} (#${issueNumber})`;
-        App.WriteToSession(sessionId, encodeForPty(`git add -A && git commit -m '${msg.replace(/'/g, "'\\''")}' && git push\n`));
+        void sendToSession(sessionId, `git add -A && git commit -m '${msg.replace(/'/g, "'\\''")}' && git push\n`);
       } catch {
-        App.WriteToSession(sessionId, encodeForPty(`git add -A && git commit -m 'chore: update (#${issueNumber})' && git push\n`));
+        void sendToSession(sessionId, `git add -A && git commit -m 'chore: update (#${issueNumber})' && git push\n`);
       }
     } else if (action === 'pr') {
-      App.WriteToSession(sessionId, encodeForPty(`gh pr create --title "Closes #${issueNumber}" --body "Resolves #${issueNumber}" --fill\n`));
+      void sendToSession(sessionId, `gh pr create --title "Closes #${issueNumber}" --body "Resolves #${issueNumber}" --fill\n`);
     } else if (action === 'closeIssue') {
       try {
         await App.UpdateIssue(dir, issueNumber, '', '', 'closed');

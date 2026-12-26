@@ -2,8 +2,9 @@
   import { onMount, onDestroy, createEventDispatcher } from 'svelte';
   import { t } from '../stores/i18n';
   import { createTerminal, getTerminalTheme, buildFontFamily, attachWebglRenderer, detachWebglRenderer, DEFAULT_SCROLLBACK } from '../lib/terminal';
-  import { pasteToSession, readClipboard, copySelection, writeTextToSession } from '../lib/clipboard';
-  import { encodeForPty } from '../lib/claude';
+  import { pasteToSession, readClipboard, copySelection } from '../lib/clipboard';
+  import { sendToSession } from '../lib/session-input';
+  import { shortcutKey } from '../lib/shortcuts';
   import { PendingOutput } from '../lib/output-buffer';
   import { InputGate, isTextKey, repeatKey, playReplay, RELEASE_DELAY_MS, REBUILD_RETRY_MS, REBUILD_TIMEOUT_MS, type ReplaySegment } from '../lib/terminal-rebuild';
   import { sendNotification } from '../lib/notifications';
@@ -414,7 +415,7 @@
       // hear about it.
       const t = termInstance?.terminal;
       if (t?.modes.sendFocusMode && t.textarea && document.activeElement === t.textarea) {
-        App.WriteToSession(pane.sessionId, encodeForPty('\x1b[I'));
+        void sendToSession(pane.sessionId, '\x1b[I');
       }
       inputGate.open();
       scheduleFlush();
@@ -601,13 +602,14 @@
 
       termInstance.terminal.attachCustomKeyEventHandler((e: KeyboardEvent) => {
         if (e.type !== 'keydown') return true;
-        if (e.ctrlKey && e.key === 'v') {
+        const key = shortcutKey(e);
+        if (e.ctrlKey && key === 'v') {
           e.preventDefault();
           markTyped();
           pasteFromClipboard();
           return false;
         }
-        if (e.ctrlKey && e.key === 'c' && termInstance?.terminal.hasSelection()) {
+        if (e.ctrlKey && key === 'c' && termInstance?.terminal.hasSelection()) {
           // preventDefault so the WebView's native copy (which sees no DOM
           // selection in the canvas-rendered terminal) can't race and clobber
           // the clipboard write we just issued.
@@ -615,24 +617,20 @@
           void copySelection(termInstance.terminal);
           return false;
         }
-        if (e.ctrlKey && e.key === 'f') { openSearch(); return false; }
-        if (e.ctrlKey && ['z', 'n', 't', 'w', 'b'].includes(e.key)) return false;
+        if (e.ctrlKey && key === 'f') { openSearch(); return false; }
+        if (e.ctrlKey && ['z', 'n', 't', 'w', 'b'].includes(key)) return false;
         if (e.ctrlKey && e.key >= '1' && e.key <= '9') return false;
         // Ctrl+Shift+J belongs to the app (next waiting pane). Plain Ctrl+J
         // stays with the terminal: it is a newline there, Claude Code uses it.
-        if (e.ctrlKey && e.shiftKey && (e.key === 'J' || e.key === 'j')) return false;
+        if (e.ctrlKey && key === 'J') return false;
         // Ctrl+Shift+K goes back to where the walk through waiting panes started.
-        if (e.ctrlKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) return false;
+        if (e.ctrlKey && key === 'K') return false;
         if (inputGate.shut && !isTextKey(e)) {
           e.preventDefault();
           e.stopPropagation();
           markTyped();
           const again = repeatKey(e);
-          inputGate.run(() => {
-            lastSent = undefined;
-            termInstance?.terminal.textarea?.dispatchEvent(again);
-            return lastSent;
-          });
+          inputGate.run(() => { termInstance?.terminal.textarea?.dispatchEvent(again); });
           return false;
         }
         return true;
@@ -647,18 +645,17 @@
         // text only; other keys wait as keys (see above).
         if (inputGate.shut && data.startsWith('\x1b')) return;
         if (inputGate.closed) inputGate.run(() => sendInput(data));
-        else lastSent = sendInput(data);
+        else sendInput(data);
       });
 
-      let lastSent: Promise<unknown> | undefined;
-      function sendInput(data: string): Promise<unknown> | undefined {
+      function sendInput(data: string) {
         // Typing into a sleeping pane means "I want it back". The keystroke is
         // dropped on purpose: it would land in a TUI that is still replaying.
         if (pane.activity === 'sleeping') {
           void wakePane();
-          return undefined;
+          return;
         }
-        return App.WriteToSession(pane.sessionId, encodeForPty(data));
+        void sendToSession(pane.sessionId, data);
       }
     }
 
@@ -800,7 +797,7 @@
     const text = e.dataTransfer.getData('text/plain');
     if (text) {
       markTyped();
-      inputGate.run(() => writeTextToSession(pane.sessionId, text));
+      inputGate.run(() => sendToSession(pane.sessionId, text));
     }
   }
 

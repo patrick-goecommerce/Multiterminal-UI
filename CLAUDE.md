@@ -223,7 +223,12 @@ structural fact about this codebase, and everything else follows from it.
 Design: `docs/superpowers/specs/2026-09-15-mtuid-daemon-architecture-design.md`
 
 **Data flow:**
-- Keyboard → xterm.js `onData` → `WriteToSession` → `Host.Write` → PTY
+- Keyboard → xterm.js `onData` → `sendToSession` (`frontend/src/lib/session-input.ts`) →
+  `WriteToSession` → `Host.Write` → PTY. **Never call `App.WriteToSession` directly**, also not for a
+  quick action: Wails answers every binding call on its own goroutine, so two calls on their way at
+  once arrive in any order (#237: at 250 ms per key, 3 % of the characters were in the wrong place).
+  `sendToSession` has one write per session on its way and joins the text that waits. Enter is
+  never joined: a TUI reads "text\r" in one piece as a paste.
 - PTY output → `RawOutputCh` → the host's pump → a per-session ring buffer with absolute
   offsets → `Host.Attach` subscription → adaptive coalescing → `terminal:output` → xterm.js.
   A reader that fell behind gets `Chunk.Truncated` and must **repaint, not append**: a VT100
@@ -364,6 +369,9 @@ go vet ./...                      # Static analysis
 ```
 
 ## Key Shortcuts
+Compare `shortcutKey(e)` (`frontend/src/lib/shortcuts.ts`), not `e.key`: with Caps Lock on, Ctrl+V
+arrives as `V`.
+
 | Key              | Action                                        |
 |------------------|-----------------------------------------------|
 | Ctrl+T           | New tab                                       |
