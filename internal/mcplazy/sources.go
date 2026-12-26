@@ -73,8 +73,12 @@ func (v view) projectFile() rawServers {
 	}
 }
 
-// approved reports whether Claude Code would load this .mcp.json server
-// without asking.
+// approved reports whether this .mcp.json server may start on demand.
+//
+// Trust in the folder comes first. The user's own settings can approve a
+// server by name, or all of them, for every folder; in a repository that was
+// just cloned that name can stand for any command. Such a server is left to
+// Claude Code until the user has accepted its trust dialog.
 func (v view) approved(name string, unasked bool) bool {
 	files := []settingsFile{v.user, v.shared, v.local}
 	for _, f := range files {
@@ -87,13 +91,10 @@ func (v view) approved(name string, unasked bool) bool {
 			return false
 		}
 	}
-	if v.user.approves(name) {
-		return true
-	}
 	if !v.trusted {
 		return false
 	}
-	if unasked {
+	if unasked || v.user.approves(name) {
 		return true
 	}
 	for _, ps := range v.project {

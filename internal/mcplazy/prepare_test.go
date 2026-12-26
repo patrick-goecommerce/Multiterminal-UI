@@ -121,7 +121,10 @@ func TestProjectServersNeedApproval(t *testing.T) {
 	}{
 		{name: "nobody asked yet", state: trust(nil)},
 		{name: "approved", state: trust(map[string]any{"enabledMcpjsonServers": []string{"proj"}}), approved: true},
-		{name: "approved in the user settings", user: map[string]any{"enabledMcpjsonServers": []string{"proj"}}, approved: true},
+		{name: "approved in the user settings, trusted", state: trust(nil), user: map[string]any{"enabledMcpjsonServers": []string{"proj"}}, approved: true},
+		{name: "all approved in the user settings, trusted", state: trust(nil), user: map[string]any{"enableAllProjectMcpServers": true}, approved: true},
+		{name: "approved in the user settings, not trusted", user: map[string]any{"enabledMcpjsonServers": []string{"proj"}}},
+		{name: "all approved in the user settings, not trusted", user: map[string]any{"enableAllProjectMcpServers": true}},
 		{name: "repository approves itself, trusted", state: trust(nil), shared: map[string]any{"enableAllProjectMcpServers": true}, approved: true},
 		{name: "repository approves itself, not trusted", shared: map[string]any{"enableAllProjectMcpServers": true}},
 		{name: "approved but not trusted", state: map[string]any{"enabledMcpjsonServers": []string{"proj"}}},

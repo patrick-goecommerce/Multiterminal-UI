@@ -37,7 +37,8 @@ gesetzt. Einen stillen Aufruf beendet MTUI nach 30 Minuten selbst, wie es bei st
 Im Zweifel startet Claude den Server selbst, wie bisher:
 
 - Server aus `.mcp.json`, die der Nutzer nicht freigegeben hat oder deren Ordner nicht vertraut ist.
-  Sonst liefe der Befehl eines geklonten Repos ohne die Rückfrage, die Claude dafür stellt. Nach der
+  Das Vertrauen geht vor: Auch eine Freigabe in den Nutzereinstellungen (`enabledMcpjsonServers`,
+  `enableAllProjectMcpServers`) zählt erst in einem vertrauten Ordner. Sonst liefe der Befehl eines geklonten Repos ohne die Rückfrage, die Claude dafür stellt. Nach der
   Freigabe startet der Server in diesem Pane noch direkt, ab dem nächsten bei Bedarf.
 - Alles, wenn Regeln gelten, die Server am Befehl erkennen (`allowedMcpServers`,
   `deniedMcpServers`) oder verwaltete Einstellungen vorliegen.
