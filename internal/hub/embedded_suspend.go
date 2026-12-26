@@ -58,6 +58,7 @@ func (h *Embedded) completeSuspend(id int, sess *terminal.Session) {
 		log.Printf("[hub] session %d: FinishSuspend found no armed suspend", id)
 		return
 	}
+	h.releaseMCP(id)
 	log.Printf("[hub] session %d asleep (resume id %s)", id, sess.ResumeID())
 	h.emit(EventSessionSuspended, SessionSuspended{ID: id, ResumeID: sess.ResumeID()})
 }
@@ -68,10 +69,16 @@ func (h *Embedded) Resume(id int, argv []string, dir string, env []string) error
 	if err != nil {
 		return err
 	}
+	// Two wakes can arrive together (a click and a keystroke). The second one
+	// must not replace the MCP registration the first one's process uses.
+	m.resumeMu.Lock()
+	defer m.resumeMu.Unlock()
 	if !m.sess.IsSuspended() {
 		return nil // awake already, nothing to do
 	}
-	if err := m.sess.Resume(argv, dir, env); err != nil {
+	spec := CreateSpec{Mode: m.spec.Mode, Dir: dir}
+	if err := m.sess.Resume(h.prepareMCP(id, spec, argv, env), dir, env); err != nil {
+		h.releaseMCP(id)
 		if errors.Is(err, terminal.ErrNotSuspended) {
 			return nil // a concurrent wake won the race
 		}

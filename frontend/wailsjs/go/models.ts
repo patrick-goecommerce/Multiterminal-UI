@@ -944,6 +944,20 @@ export namespace config {
 	        this.sync_subtasks_to_github = source["sync_subtasks_to_github"];
 	    }
 	}
+	export class MCPStartSettings {
+	    always_eager: boolean;
+	    eager_servers: string[];
+
+	    static createFrom(source: any = {}) {
+	        return new MCPStartSettings(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.always_eager = source["always_eager"];
+	        this.eager_servers = source["eager_servers"];
+	    }
+	}
 	export class MCPServerSettings {
 	    enabled: boolean;
 	    port: number;
@@ -1187,6 +1201,7 @@ export namespace config {
 	    language: string;
 	    setup_done: boolean;
 	    mcp_server: MCPServerSettings;
+	    mcp_start: MCPStartSettings;
 	    static createFrom(source: any = {}) {
 	        return new Config(source);
 	    }
@@ -1243,6 +1258,7 @@ export namespace config {
 	        this.language = source["language"];
 	        this.setup_done = source["setup_done"];
 	        this.mcp_server = this.convertValues(source["mcp_server"], MCPServerSettings);
+	        this.mcp_start = this.convertValues(source["mcp_start"], MCPStartSettings);
 	    }
 
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

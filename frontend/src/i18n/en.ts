@@ -92,7 +92,7 @@ const en = {
     mcpLabel: 'MCP profile:',
     mcpGlobal: 'All (globally registered)',
     mcpNone: 'No MCP',
-    mcpHint: 'Limits which MCP servers this pane starts – each server is its own child process.',
+    mcpHint: 'Limits which MCP servers this pane can use. Local servers only start on the first call.',
     cancel: 'Cancel (Esc)',
   },
   settings: {

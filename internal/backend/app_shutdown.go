@@ -22,6 +22,9 @@ func (a *AppService) ServiceShutdown() error {
 	// Chat panes run claude outside the host, so releasing it does not reach
 	// them. Without this they outlived the app, MCP servers and all.
 	a.closeAllChatSessions()
+	if a.mcpLazy.gw != nil {
+		a.mcpLazy.gw.Close()
+	}
 
 	// Withdraw the published loopback ports so no helper process dials a port
 	// this instance no longer owns.

@@ -92,7 +92,7 @@ const fr = {
     mcpLabel: 'Profil MCP :',
     mcpGlobal: 'Tous (enregistrés globalement)',
     mcpNone: 'Aucun MCP',
-    mcpHint: 'Limite les serveurs MCP démarrés par ce panneau — chaque serveur est un processus enfant.',
+    mcpHint: 'Limite les serveurs MCP utilisables par ce panneau. Les serveurs locaux ne démarrent qu’au premier appel.',
     cancel: 'Annuler (Esc)',
   },
   settings: {

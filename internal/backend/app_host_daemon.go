@@ -48,6 +48,7 @@ func (a *AppService) newSessionHost() hub.Host {
 			Briefing:  a.briefingPolicy,
 			GH:        hub.ExecGH,
 			Sink:      hub.SinkFunc(a.onHostEvent),
+			MCP:       a.mcpLazy.gw,
 		})
 	}
 

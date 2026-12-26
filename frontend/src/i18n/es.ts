@@ -92,7 +92,7 @@ const es = {
     mcpLabel: 'Perfil MCP:',
     mcpGlobal: 'Todos (registrados globalmente)',
     mcpNone: 'Sin MCP',
-    mcpHint: 'Limita qué servidores MCP inicia este panel: cada servidor es un proceso hijo propio.',
+    mcpHint: 'Limita qué servidores MCP puede usar este panel. Los servidores locales solo se inician con la primera llamada.',
     cancel: 'Cancelar (Esc)',
   },
   settings: {

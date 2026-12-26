@@ -172,3 +172,19 @@ func envValue(env []string, key string) string {
 	}
 	return val
 }
+
+// ResolveWindowsArgv applies windowsArgv for a process that is not a session
+// but has to be found the same way, with env as its complete environment. It
+// reports whether the command goes through COMSPEC. A shim is then named by its
+// full path, because cmd.exe would look in the working directory first.
+func ResolveWindowsArgv(argv, env []string) (out []string, viaShell bool) {
+	look := sessionLookPath(env)
+	out = windowsArgv(argv, os.Getenv("COMSPEC"), look)
+	viaShell = len(out) == len(argv)+2
+	if viaShell && len(argv) > 0 {
+		if path, err := look(argv[0]); err == nil {
+			out[2] = path
+		}
+	}
+	return out, viaShell
+}

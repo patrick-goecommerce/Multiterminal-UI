@@ -76,6 +76,8 @@
 
   let mcpEnabled = ($config as any).mcp_server?.enabled ?? true;
   let mcpPort = ($config as any).mcp_server?.port ?? 0;
+  let mcpOnDemand = !$config.mcp_start?.always_eager;
+  let mcpEagerServers = ($config.mcp_start?.eager_servers || []).join(', ');
   let mcpLivePort = 0;
   let mcpCopied = false;
 
@@ -160,6 +162,8 @@
     autoNamingModel = $config.auto_naming?.model || 'claude-haiku-4-5';
     mcpEnabled = ($config as any).mcp_server?.enabled ?? true;
     mcpPort = ($config as any).mcp_server?.port ?? 0;
+    mcpOnDemand = !$config.mcp_start?.always_eager;
+    mcpEagerServers = ($config.mcp_start?.eager_servers || []).join(', ');
     App.GetMCPServerPort().then((p: number) => { mcpLivePort = p; }).catch(() => {});
     fontFamily = $config.font_family || '';
     fontSize = $config.font_size || 10;
@@ -398,6 +402,10 @@
         enabled: mcpEnabled,
         port: mcpPort,
       },
+      mcp_start: {
+        always_eager: !mcpOnDemand,
+        eager_servers: mcpEagerServers.split(',').map((n) => n.trim()).filter(Boolean),
+      },
     };
     config.set(updated);
     try { await App.SaveConfig(updated); } catch (err) { console.error('[SettingsDialog] SaveConfig failed:', err); }
@@ -438,6 +446,8 @@
     autoNamingModel = 'claude-haiku-4-5';
     mcpEnabled = true;
     mcpPort = 0;
+    mcpOnDemand = true;
+    mcpEagerServers = '';
     orchMaxParallel = 3;
     orchAutoMerge = false;
     orchAutoStart = false;
@@ -819,6 +829,24 @@
           <div class="claude-row" style="margin-top: 8px;">
             <input type="text" class="claude-input" readonly value={mcpLivePort || mcpPort ? `http://127.0.0.1:${mcpLivePort || mcpPort}/mcp` : 'Wird beim Start vergeben — MTUI neu starten'} />
             <button class="claude-btn" on:click={copyMcpConfig} title="claude mcp add-Befehl kopieren">{mcpCopied ? 'Kopiert!' : 'Config kopieren'}</button>
+          </div>
+        {/if}
+      </div>
+
+      <div class="setting-group">
+        <!-- svelte-ignore a11y-label-has-associated-control -->
+        <label class="setting-label">MCP-Server bei Bedarf starten</label>
+        <p class="setting-desc">Ein neues Claude-Pane startet keinen lokalen MCP-Server. Erst wenn Claude ein Werkzeug aufruft, startet genau dieser Server, und nach 10 Minuten ohne Aufruf endet er wieder. Ausgeschaltet startet Claude alle Server sofort mit. Gilt für neue und geweckte Panes.</p>
+        <div class="toggle-row" style="margin-bottom: 12px;">
+          <button class="toggle-btn" class:toggle-on={mcpOnDemand} on:click={() => mcpOnDemand = !mcpOnDemand}>
+            <span class="toggle-knob"></span>
+          </button>
+          <span class="toggle-label">{mcpOnDemand ? 'Bei Bedarf' : 'Immer sofort'}</span>
+        </div>
+        {#if mcpOnDemand}
+          <div class="orch-field">
+            <label class="orch-label" for="mcp-eager">Diese Server trotzdem sofort starten (Namen, mit Komma getrennt)</label>
+            <input id="mcp-eager" type="text" class="claude-input" bind:value={mcpEagerServers} placeholder="z.B. playwright" />
           </div>
         {/if}
       </div>

@@ -35,6 +35,7 @@ func (h *Embedded) watchExit(id int, sess *terminal.Session) {
 			return // closed for good while asleep, nothing to report
 		}
 	}
+	h.releaseMCP(id)
 	if !h.isClosing(id) {
 		// The scan skips an exited session, so its last state would freeze
 		// ("active" for a process that finished cleanly). Force a final one.

@@ -105,7 +105,7 @@ const de = {
     mcpLabel: 'MCP-Profil:',
     mcpGlobal: 'Alle (global registriert)',
     mcpNone: 'Kein MCP',
-    mcpHint: 'Begrenzt, welche MCP-Server dieser Pane startet – jeder Server ist ein eigener Kindprozess.',
+    mcpHint: 'Begrenzt, welche MCP-Server dieser Pane nutzen kann. Lokale Server starten erst beim ersten Aufruf.',
     cancel: 'Abbrechen (Esc)',
   },
 
